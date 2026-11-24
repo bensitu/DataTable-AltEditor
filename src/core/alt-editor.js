@@ -245,7 +245,7 @@ export function createAltEditor(DataTable) {
       configurable: true,
     },
   });
-  AltEditor.version = '4.3.1';
+  AltEditor.version = '4.3.2';
   AltEditor.defaults = defaults;
   AltEditor.classes = { btn: 'btn' };
   return AltEditor;

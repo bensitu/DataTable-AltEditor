@@ -1,6 +1,6 @@
 {
   "name": "@bensitu/datatable-alteditor",
-  "version": "4.3.1",
+  "version": "4.3.2",
   "description": "Dialog and inline editing for DataTables 2.x with independent forms, validation, and async persistence",
   "author": {
     "name": "Ben Situ",

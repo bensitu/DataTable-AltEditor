@@ -7,6 +7,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Starting with 4.0.0, version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): incompatible public API changes increment the major version, compatible features increment the minor version, and compatible fixes increment the patch version.
 
+## 4.3.2 - Unreleased
+
+### Fixed
+
+- Editing a different dialog field preserves the original type and value of untouched controls, including dates a native input cannot display. Dialog edit callbacks receive changed field paths in their sixth argument.
+- Dialog and inline edits merge local changes with refreshed rows on implicit success. Conflicting edits keep the current row and report an error. After a confirmed save, refresh before retrying.
+- Asynchronous field validation releases busy controls after a configurable deadline (30 seconds by default). Late completions cannot start a save.
+- Destroying a table during a Bootstrap modal transition lets Bootstrap restore page scrolling and remove its backdrop before disposal.
+
+### Changed
+
+- Automatic initialization failures emit a table event. Examples include keyboard entry, validation timeout recovery, and file size guidance. Release checks exercise the packaged UMD entry.
+
 ## 4.3.1 - 2026-11-21
 
 ### Added
