@@ -61,6 +61,12 @@ jobs:
           npm pack --ignore-scripts --pack-destination artifacts
           cd artifacts
           sha256sum "${PACKAGE_TARBALL}" > "${PACKAGE_TARBALL}.sha256"
+      - name: Smoke test the packed browser, AMD and CommonJS entries
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/alteditor-package"
+          tar -xzf "artifacts/${PACKAGE_TARBALL}" -C "${RUNNER_TEMP}/alteditor-package"
+          ALTEDITOR_PACKAGE="${RUNNER_TEMP}/alteditor-package/package" NODE_PATH="${GITHUB_WORKSPACE}/node_modules" npx --no-install vitest run tests/umd.test.js
       - name: Upload release files
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

@@ -5,6 +5,9 @@ import { JSDOM } from 'jsdom';
 import { expect, test } from 'vitest';
 
 const require = createRequire(import.meta.url);
+const distribution = require.resolve(
+  process.env.ALTEDITOR_PACKAGE || '../dist/dataTables.altEditor.js'
+);
 for (const mode of ['browser', 'AMD', 'CommonJS']) {
   test(`loads through ${mode}`, () => {
     const dom = new JSDOM('<table></table>', {
@@ -26,12 +29,11 @@ for (const mode of ['browser', 'AMD', 'CommonJS']) {
       win.define.amd = true;
     }
     if (mode === 'CommonJS') {
-      const initialize = require('../dist/dataTables.altEditor.js');
+      const initialize = require(distribution);
       const AltEditor = initialize(win, win.jQuery);
       expect(AltEditor).toBe(win.DataTable.altEditor);
     }
-    if (mode !== 'CommonJS')
-      win.eval(readFileSync('dist/dataTables.altEditor.js', 'utf8'));
+    if (mode !== 'CommonJS') win.eval(readFileSync(distribution, 'utf8'));
     const table = new win.DataTable('table', {
       data: [[1]],
       columns: [{ title: 'Value' }],
