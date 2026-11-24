@@ -6,7 +6,12 @@ import {
   withValues,
 } from '../src/data/path.js';
 import { mergeOptions, normalizeOptions } from '../src/core/options.js';
-import { cloneRow } from '../src/data/row-data.js';
+import {
+  cloneRow,
+  mergeRowChanges,
+  RowConflictError,
+  sameRowValue,
+} from '../src/data/row-data.js';
 import { equalFieldValues } from '../src/data/field-values.js';
 import { normalizeError } from '../src/data/errors.js';
 
@@ -162,4 +167,32 @@ test('preserves shared and cyclic data while creating missing nested paths', () 
   expect(withValue({}, 'items.0.name', 'First')).toEqual(target);
   expect(readPath(source, 'profile.address.city')).toBeUndefined();
   expect(() => writePath({}, 'profile..name', 'Invalid')).toThrow();
+});
+
+test('merges nested changes, removals and sparse array rows without mutating any input', () => {
+  const base = [{ name: 'A', city: 'Paris', old: true }, , new Date(100)];
+  const edited = cloneRow(base);
+  edited[0].name = 'B';
+  delete edited[0].old;
+  const current = cloneRow(base);
+  current[0].city = 'Rome';
+  current.source = 'refresh';
+  const merged = mergeRowChanges(base, edited, current, 'Conflict');
+  expect(merged[0]).toEqual({ name: 'B', city: 'Rome' });
+  expect(1 in merged).toBe(false);
+  expect(merged.source).toBe('refresh');
+  expect(merged[2]).toEqual(new Date(100));
+  expect(current[0].name).toBe('A');
+  expect(edited[0].city).toBe('Paris');
+  expect(() =>
+    mergeRowChanges(
+      { roles: ['a', 'b'] },
+      { roles: ['c', 'b'] },
+      { roles: ['a', 'd'] },
+      'Conflict'
+    )
+  ).toThrow(RowConflictError);
+  const circular = {};
+  circular.self = circular;
+  expect(sameRowValue(circular, cloneRow(circular))).toBe(true);
 });

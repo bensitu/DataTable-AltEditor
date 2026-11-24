@@ -104,3 +104,51 @@ test('write conversion errors keep the form editable for correction and retry', 
   await expect(modal).toBeHidden();
   expect(await page.evaluate(() => table.row(0).data().name)).toBe('Ann');
 });
+
+test('editing a name preserves the stored date and number; an edited date can be cleared', async ({
+  page,
+}) => {
+  await page.goto('/tests/browser/table.html');
+  await page.evaluate(() => {
+    table.destroy();
+    table = new DataTable('#table', {
+      data: [{ id: 'r', name: 'Old', date: '2024-03-02T12:30:00Z', count: 5 }],
+      rowId: 'id',
+      columns: [
+        { data: 'name', title: 'Name' },
+        { data: 'date', title: 'Date', type: 'date' },
+        { data: 'count', title: 'Count', type: 'number' },
+      ],
+      altEditor: {
+        dialog: { framework: 'native' },
+        onEditRow(_editor, values, success) {
+          window.submitted = values;
+          success();
+        },
+      },
+    });
+    table.altEditor().openEditDialog(0);
+  });
+  const modal = page.locator('dialog');
+  const date = modal.locator('[name=date]');
+  if (await date.evaluate((field) => field.type === 'text'))
+    await expect(date).toHaveValue('2024-03-02T12:30:00Z');
+  else await expect(modal).toContainText('2024-03-02T12:30:00Z');
+  await modal.locator('[name=name]').fill('New');
+  await modal.locator('[type=submit]').click();
+  expect(await page.evaluate(() => window.submitted)).toEqual({
+    name: 'New',
+    date: '2024-03-02T12:30:00Z',
+    count: 5,
+  });
+  await page.evaluate(() => table.altEditor().openEditDialog(0));
+  await modal.locator('[name=date]').fill('2024-03-03');
+  await modal.locator('[name=date]').fill('');
+  await modal.locator('[type=submit]').click();
+  expect(await page.evaluate(() => table.row(0).data())).toEqual({
+    id: 'r',
+    name: 'New',
+    date: '',
+    count: 5,
+  });
+});

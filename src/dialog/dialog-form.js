@@ -98,6 +98,35 @@ export const methods = {
       );
       if (rowData === undefined && value == null) continue;
       this._setFieldValue(element, field, value, false);
+      if (rowData !== undefined && !element[0].disabled) {
+        const initial =
+          element[0].type === 'checkbox' ? element[0].checked : element.val();
+        this._editSnapshot.controls.set(name, initial);
+        if (
+          value != null &&
+          value !== '' &&
+          initial === '' &&
+          ['number', 'date', 'time', 'datetime-local'].includes(element[0].type)
+        ) {
+          const snapshot = this._editSnapshot;
+          element.one('input' + this.s.modalNamespace, () =>
+            snapshot.controls.delete(name)
+          );
+          const id = element[0].id + '-stored';
+          $('<span/>', {
+            id,
+            text:
+              this.language.error.unsupportedInlineValue +
+              ' (' +
+              String(value) +
+              ')',
+          }).insertAfter(element);
+          element.attr(
+            'aria-describedby',
+            [element.attr('aria-describedby'), id].filter(Boolean).join(' ')
+          );
+        }
+      }
       element.trigger('change');
     }
   },

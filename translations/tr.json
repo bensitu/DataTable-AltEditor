@@ -27,6 +27,8 @@
     "editSelection": "Düzenlemek için tam olarak bir satır seçin.",
     "deleteSelection": "Silmek için en az bir satır seçin.",
     "targetUnavailable": "Hedef satır kullanılamıyor",
+    "editConflict": "Düzenlenen değer tabloda değişti.",
+    "reconcile": "Yeniden göndermeden önce verileri yenileyin.",
     "invalidResponse": "Kaydetme işlemi bir satır nesnesi veya dizisi döndürmelidir",
     "invalidSetter": "inlineEditSetValue bir satır nesnesi veya dizisi döndürmelidir",
     "fileRead": "Dosya okunamadı",

@@ -26,6 +26,8 @@
         "editSelection": "Selecteer precies één rij om te bewerken.",
         "deleteSelection": "Selecteer ten minste één rij om te verwijderen.",
         "targetUnavailable": "De doelrij is niet beschikbaar",
+        "editConflict": "De bewerkte waarde is in de tabel gewijzigd.",
+        "reconcile": "Vernieuw de gegevens voordat u ze opnieuw verstuurt.",
         "invalidResponse": "De opslagbewerking moet een rijobject of array teruggeven",
         "invalidSetter": "inlineEditSetValue moet een rijobject of array teruggeven",
         "fileRead": "Het bestand kon niet worden gelezen",

@@ -244,3 +244,104 @@ test('a resolved Promise wins against a later callback and a missing delete targ
   expect(success).not.toHaveBeenCalled();
   expect(editor._submitting).toBe(false);
 });
+
+test.each(['dialog', 'inline'])(
+  'merges only edited fields and reports post-save conflicts in %s mode',
+  async (mode) => {
+    let finish;
+    const save = vi.fn((_editor, _values, accept) => {
+      finish = accept;
+    });
+    const { table, editor } = create({
+      data: [{ id: 'a', name: 'Alice', extra: 1 }],
+      onEditRow: save,
+      columns: [
+        { data: 'name', title: 'Name' },
+        { data: 'extra', title: 'Extra', type: 'number' },
+      ],
+    });
+    const error = vi.fn();
+    table.on(
+      mode === 'dialog' ? 'alteditor-error.dt' : 'alteditor-inline-error.dt',
+      error
+    );
+    async function submit(value) {
+      if (mode === 'dialog') {
+        editor.openEditDialog('#a');
+        $(editor.modal_selector).find('[name=name]').val(value);
+        await editor._editRowData();
+      } else {
+        editor.startInlineEdit({ row: 0, column: 0 });
+        document.querySelector('.alteditor-inline-control').value = value;
+        editor.commitInlineEdit();
+      }
+    }
+    await submit('Ann');
+    table.row('#a').data({ id: 'a', name: 'Alice', extra: 2 }).draw(false);
+    finish();
+    expect(table.row('#a').data()).toEqual({ id: 'a', name: 'Ann', extra: 2 });
+    await submit('Ana');
+    table
+      .row('#a')
+      .data({ id: 'a', name: 'Another writer', extra: 3 })
+      .draw(false);
+    finish();
+    expect(table.row('#a').data().name).toBe('Another writer');
+    expect(error.mock.calls[0][1]).toMatchObject({ persisted: true });
+    expect(document.body.textContent).toContain(
+      editor.language.error.reconcile
+    );
+    if (mode === 'dialog') {
+      await editor._editRowData();
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(
+        $(editor.modal_selector).find('.altEditor-close').prop('disabled')
+      ).toBe(false);
+    } else expect(editor.isInlineEditing()).toBe(false);
+  }
+);
+
+test('an edit sees a refreshed untouched field before dispatch and rejects an in-place conflict', async () => {
+  const save = vi.fn((_editor, _values, accept) => accept());
+  const { editor, table } = create({
+    data: [{ id: 'a', name: 'Alice', score: 1 }],
+    onEditRow: save,
+    columns: [
+      { data: 'name', title: 'Name' },
+      { data: 'score', title: 'Score', type: 'number' },
+    ],
+  });
+  editor.openEditDialog(0);
+  table.row(0).data().score = 2;
+  $(editor.modal_selector).find('[name=name]').val('Ann');
+  await editor._editRowData();
+  expect(save.mock.calls[0][1]).toEqual({ name: 'Ann', score: 2 });
+  expect(save.mock.calls[0][5].changedFields).toEqual(['name']);
+  editor.openEditDialog(0);
+  table.row(0).data().name = 'Remote';
+  $(editor.modal_selector).find('[name=name]').val('Local');
+  await editor._editRowData();
+  expect(save).toHaveBeenCalledOnce();
+  expect(table.row(0).data().name).toBe('Remote');
+});
+
+test('keeps inline callback changes on implicit success and accepts a complete server row on explicit success', () => {
+  let accept;
+  const save = vi.fn((_editor, values, success) => {
+    values.name = values.name.trim();
+    accept = success;
+  });
+  const { editor, table } = create({ onEditRow: save });
+  editor.startInlineEdit({ row: 0, column: 0 });
+  document.querySelector('.alteditor-inline-control').value = ' Ann ';
+  editor.commitInlineEdit();
+  table.row('#a').data({ id: 'a', name: 'Alice', score: 2 }).draw(false);
+  accept();
+  expect(table.row('#a').data()).toEqual({ id: 'a', name: 'Ann', score: 2 });
+  editor.startInlineEdit({ row: 0, column: 0 });
+  document.querySelector('.alteditor-inline-control').value = 'Anna';
+  editor.commitInlineEdit();
+  table.row('#a').data({ id: 'a', name: 'Remote', score: 3 }).draw(false);
+  accept({ id: 'a', name: 'Server', score: 4 });
+  expect(table.row('#a').data()).toEqual({ id: 'a', name: 'Server', score: 4 });
+});

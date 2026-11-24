@@ -282,6 +282,8 @@ export const methods = {
     if (!rows) return false;
     this._editSnapshot = snapshotRow(rows[0]);
     rowData = rows[0].data();
+    this._editSnapshot.base = cloneRow(rowData);
+    this._editSnapshot.controls = new Map();
 
     return this._openFormDialog('edit', rowData);
   },

@@ -27,6 +27,8 @@
     "editSelection": "Wählen Sie genau eine Zeile zum Bearbeiten aus.",
     "deleteSelection": "Wählen Sie mindestens eine Zeile zum Löschen aus.",
     "targetUnavailable": "Die Zielzeile ist nicht verfügbar",
+    "editConflict": "Der bearbeitete Wert wurde in der Tabelle geändert.",
+    "reconcile": "Aktualisieren Sie die Daten vor dem erneuten Senden.",
     "invalidResponse": "Der Speichervorgang muss ein Zeilenobjekt oder Array zurückgeben",
     "invalidSetter": "inlineEditSetValue muss ein Zeilenobjekt oder Array zurückgeben",
     "fileRead": "Die Datei konnte nicht gelesen werden",

@@ -19,6 +19,8 @@ const defaults = {
     editSelection: 'Exactly one row must be selected for editing.',
     deleteSelection: 'At least one row must be selected for deletion.',
     targetUnavailable: 'Target row is unavailable',
+    editConflict: 'The edited value has changed in the table.',
+    reconcile: 'Refresh the data before submitting again.',
     invalidResponse: 'Persistence must return a row object or array',
     invalidSetter: 'inlineEditSetValue must return a row object or array',
     unsupportedInlineValue: 'This value cannot be edited with this control',

@@ -1,3 +1,4 @@
+import { mergeRowChanges } from './row-data.js';
 import { root } from '../core/dependencies.js';
 
 /** Invoke a persistence callback; only its first settlement is accepted. */
@@ -39,7 +40,7 @@ export function invokePersistence(
       );
       const then = result != null ? result.then : null;
       if (typeof then === 'function') then.call(result, resolve, reject);
-    } else resolve(values);
+    } else resolve();
   } catch (failure) {
     if (settled && editor.debug)
       console.error('Persistence callback failed after completion:', failure);
@@ -66,4 +67,10 @@ export function acceptPersistedRow(response, candidate, errorMessage) {
   const row = response === undefined ? candidate : parsePersistedRow(response);
   if (!row || typeof row !== 'object') throw new Error(errorMessage);
   return row;
+}
+
+export function acceptEditedRow(response, base, candidate, current, language) {
+  return response === undefined
+    ? mergeRowChanges(base, candidate, current, language.editConflict)
+    : acceptPersistedRow(response, candidate, language.invalidResponse);
 }

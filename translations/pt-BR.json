@@ -27,6 +27,8 @@
         "editSelection": "Selecione exatamente uma linha para editar.",
         "deleteSelection": "Selecione pelo menos uma linha para excluir.",
         "targetUnavailable": "A linha de destino não está disponível",
+        "editConflict": "O valor editado foi alterado na tabela.",
+        "reconcile": "Atualize os dados antes de enviá-los novamente.",
         "invalidResponse": "A operação de salvamento deve retornar um objeto ou array de linha",
         "invalidSetter": "inlineEditSetValue deve retornar um objeto ou array de linha",
         "fileRead": "Não foi possível ler o arquivo",

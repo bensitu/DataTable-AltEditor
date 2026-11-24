@@ -1,14 +1,21 @@
 import { validateFields } from '../data/validation.js';
 import { $ } from '../core/dependencies.js';
 import { emit } from '../core/events.js';
-import { resolveRow } from '../data/row-data.js';
 import {
+  cloneRow,
+  mergeRowChanges,
+  resolveRow,
+  RowConflictError,
+  sameRowValue,
+} from '../data/row-data.js';
+import {
+  acceptEditedRow,
   acceptPersistedRow,
   invokePersistence,
   parsePersistedRow,
 } from '../data/persistence.js';
 import { showFieldErrors, clearFieldErrors } from './field-feedback.js';
-import { withValue, withValues } from '../data/path.js';
+import { withValues } from '../data/path.js';
 import { transformField } from '../data/form-fields.js';
 import { normalizeError } from '../data/errors.js';
 import { fieldControls } from './field-elements.js';
@@ -56,12 +63,22 @@ export const methods = {
     const payload = {
       action,
       mode: 'dialog',
-      row: snapshot && snapshot.originalData,
+      row: action === 'edit' && snapshot ? cloneRow(snapshot.base) : undefined,
       rows: snapshot && snapshot.rows,
     };
-    const fail = (error) => {
+    const fail = (error, persisted = false) => {
       if (active()) {
         editor._errorCallback(error);
+        if (persisted) {
+          payload.persisted = true;
+          editor._completed = true;
+          $(editor.modal_selector)
+            .find('[type="submit"]')
+            .prop('disabled', true);
+          editor._showErrorMessage(
+            error.message + ' ' + editor.language.error.reconcile
+          );
+        }
         emit(editor, 'error', Object.assign({}, payload, { error }));
       }
     };
@@ -69,6 +86,8 @@ export const methods = {
       fail(new Error(this.language.error.targetUnavailable));
       return;
     }
+    const initialControls =
+      action === 'edit' ? new Map(snapshot.controls) : null;
     clearFieldErrors(this);
     const form = $(this.modal_selector).find('form');
     if (!active()) return;
@@ -135,35 +154,39 @@ export const methods = {
           fields,
           editor,
           values,
-          snapshot && snapshot.originalData,
+          snapshot && snapshot.base,
           action,
           active
         );
         return Promise.resolve(validation).then((error) => {
           if (error) throw error;
           if (action !== 'delete' && active()) {
-            let converted = values;
+            const updates = [];
             fieldDefinitions.forEach((field) => {
-              if (
-                !active() ||
-                field.setValue === undefined ||
-                !fieldNames.has(String(field.name))
-              )
-                return;
+              if (!active() || !fieldNames.has(String(field.name))) return;
+              const name = String(field.name);
+              const controlValue = editor._getValueByPath(values, name);
               try {
-                converted = withValue(
-                  converted,
-                  field.name,
-                  transformField(
-                    field,
-                    'setValue',
-                    editor._getValueByPath(values, field.name),
-                    editor,
-                    action,
-                    snapshot && snapshot.originalData,
-                    values
-                  )
+                let converted = transformField(
+                  field,
+                  'setValue',
+                  controlValue,
+                  editor,
+                  action,
+                  snapshot && snapshot.base,
+                  values
                 );
+                if (
+                  initialControls &&
+                  initialControls.has(name) &&
+                  sameRowValue(initialControls.get(name), controlValue)
+                ) {
+                  converted = cloneRow(
+                    editor._getValueByPath(snapshot.base, name)
+                  );
+                }
+                if (!Object.is(converted, controlValue))
+                  updates.push([name, converted]);
               } catch (error) {
                 throw Object.assign(new Error(), {
                   fieldErrors: {
@@ -174,7 +197,7 @@ export const methods = {
                 });
               }
             });
-            return converted;
+            return withValues(values, updates);
           }
           return values;
         });
@@ -187,25 +210,51 @@ export const methods = {
           return;
         }
         if (!active()) return;
-        if (action === 'edit' && !resolveRow(editor.api(), snapshot))
-          throw new Error(editor.language.error.targetUnavailable);
         if (
           action === 'delete' &&
           snapshot.targets.some((target) => !resolveRow(editor.api(), target))
         )
           throw new Error(editor.language.error.targetUnavailable);
-        emit(editor, 'submit', payload);
-        if (!active()) return;
+        if (action === 'edit') {
+          payload.changedFields = Array.from(fieldNames).filter(
+            (name) =>
+              !sameRowValue(
+                editor._getValueByPath(snapshot.base, name),
+                editor._getValueByPath(values, name)
+              )
+          );
+        }
         const candidate =
           action === 'edit'
             ? withValues(
-                snapshot.originalData,
-                Array.from(fieldNames, (name) => [
+                snapshot.base,
+                payload.changedFields.map((name) => [
                   name,
                   editor._getValueByPath(values, name),
                 ])
               )
             : values;
+        if (action === 'edit') {
+          const row = resolveRow(editor.api(), snapshot);
+          if (!row) throw new Error(editor.language.error.targetUnavailable);
+          const merged = mergeRowChanges(
+            snapshot.base,
+            candidate,
+            row.data(),
+            editor.language.error.editConflict
+          );
+          // A full-form callback must also see changes already present at submission.
+          values = withValues(
+            values,
+            Array.from(fieldNames, (name) => [
+              name,
+              cloneRow(editor._getValueByPath(merged, name)),
+            ])
+          );
+          payload.values = values;
+        }
+        emit(editor, 'submit', payload);
+        if (!active()) return;
         const callback =
           editor[
             action === 'add'
@@ -218,7 +267,12 @@ export const methods = {
           callback,
           editor,
           values,
-          action === 'edit' ? [snapshot.originalData] : [],
+          action === 'edit'
+            ? [
+                cloneRow(snapshot.base),
+                { changedFields: payload.changedFields.slice() },
+              ]
+            : [],
           (response) => {
             if (!active()) return;
             try {
@@ -228,21 +282,33 @@ export const methods = {
                   resolveRow(api, target)
                 );
                 if (rows.some((row) => !row))
-                  throw new Error(editor.language.error.targetUnavailable);
+                  throw new RowConflictError(
+                    editor.language.error.targetUnavailable
+                  );
                 api.rows(rows.map((row) => row.index())).remove();
-              } else {
-                const data = acceptPersistedRow(
-                  response === values ? undefined : response,
-                  candidate,
-                  editor.language.error.invalidResponse
+              } else if (action === 'add') {
+                api.row.add(
+                  acceptPersistedRow(
+                    response,
+                    candidate,
+                    editor.language.error.invalidResponse
+                  )
                 );
-                if (action === 'add') api.row.add(data);
-                else {
-                  const row = resolveRow(api, snapshot);
-                  if (!row)
-                    throw new Error(editor.language.error.targetUnavailable);
-                  row.data(data);
-                }
+              } else {
+                const row = resolveRow(api, snapshot);
+                if (!row)
+                  throw new RowConflictError(
+                    editor.language.error.targetUnavailable
+                  );
+                row.data(
+                  acceptEditedRow(
+                    response === values ? undefined : response,
+                    snapshot.base,
+                    candidate,
+                    row.data(),
+                    editor.language.error
+                  )
+                );
               }
               api.draw(false);
               if (!active()) return;
@@ -251,7 +317,7 @@ export const methods = {
               emit(editor, 'success', payload);
               if (active()) editor._completeSuccessfulSubmit();
             } catch (error) {
-              fail(error);
+              fail(error, !!callback && error instanceof RowConflictError);
             }
           },
           fail

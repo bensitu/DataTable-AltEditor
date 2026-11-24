@@ -27,6 +27,8 @@
     "editSelection": "編集する行を1行選択してください。",
     "deleteSelection": "削除する行を1行以上選択してください。",
     "targetUnavailable": "対象の行を利用できません",
+    "editConflict": "編集中の値がテーブルで変更されました。",
+    "reconcile": "再送信する前にデータを再読み込みしてください。",
     "invalidResponse": "保存処理は行のオブジェクトまたは配列を返す必要があります",
     "invalidSetter": "inlineEditSetValue は行のオブジェクトまたは配列を返す必要があります",
     "fileRead": "ファイルを読み取れませんでした",

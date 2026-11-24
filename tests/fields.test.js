@@ -284,3 +284,74 @@ test('retains field feedback when write conversion throws a null value', async (
   expect(form().find('input').attr('aria-invalid')).toBe('true');
   expect(form().text()).toContain(editor.language.error.message);
 });
+
+test.each(['object', 'array'])(
+  'preserves untouched dialog values in %s rows and reports deliberate clears',
+  async (shape) => {
+    const stamp = '2024-03-02T00:00:00Z';
+    const values = ['Before', stamp, 5, null, 'keep'];
+    const names =
+      shape === 'array'
+        ? [0, 1, 2, 3, 4]
+        : ['name', 'date', 'count', 'note', 'clear'];
+    const data =
+      shape === 'array'
+        ? values
+        : Object.fromEntries(names.map((name, i) => [name, values[i]]));
+    const save = vi.fn((_editor, _values, success) => success());
+    const { editor, table, form } = create(undefined, {
+      data: [data],
+      rowId: undefined,
+      onEditRow: save,
+      columns: names.map((data, i) => ({
+        data,
+        title: String(data),
+        type: ['text', 'date', 'number', 'text', 'text'][i],
+      })),
+    });
+    editor.openEditDialog(0);
+    const inputs = form().find('input');
+    expect(inputs[1].value).toBe('');
+    expect(form().text()).toContain(stamp);
+    inputs[0].value = 'After';
+    inputs[4].value = '';
+    await editor._editRowData();
+    const expected = { ...data, [names[0]]: 'After', [names[4]]: '' };
+    expect(save.mock.calls[0][1]).toEqual(
+      shape === 'array' ? Object.values(expected) : expected
+    );
+    expect(save.mock.calls[0][5].changedFields).toEqual([
+      String(names[0]),
+      String(names[4]),
+    ]);
+    expect(table.row(0).data()).toEqual(save.mock.calls[0][1]);
+  }
+);
+
+test('keeps an untouched timestamp through a lossy converter, then accepts an intentional date edit', async () => {
+  const stamp = '2024-03-02T12:30:00Z';
+  const save = vi.fn((_editor, _values, accept) => accept());
+  const { editor, table, form } = create(
+    [
+      { name: 'name' },
+      {
+        name: 'stamp',
+        type: 'date',
+        getValue: (value) => value.slice(0, 10),
+        setValue: (value) => value + 'T00:00:00Z',
+      },
+    ],
+    {
+      data: [{ id: 'a', name: 'Before', stamp }],
+      onEditRow: save,
+    }
+  );
+  editor.openEditDialog(0);
+  form().find('[name=name]').val('After');
+  await editor._editRowData();
+  expect(save.mock.calls[0][1].stamp).toBe(stamp);
+  editor.openEditDialog(0);
+  form().find('[name=stamp]').val('2024-03-03');
+  await editor._editRowData();
+  expect(table.row(0).data().stamp).toBe('2024-03-03T00:00:00Z');
+});

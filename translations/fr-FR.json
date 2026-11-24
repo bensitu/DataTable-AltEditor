@@ -27,6 +27,8 @@
     "editSelection": "Sélectionnez exactement une ligne à modifier.",
     "deleteSelection": "Sélectionnez au moins une ligne à supprimer.",
     "targetUnavailable": "La ligne cible est indisponible",
+    "editConflict": "La valeur modifiée a changé dans le tableau.",
+    "reconcile": "Actualisez les données avant de les renvoyer.",
     "invalidResponse": "La sauvegarde doit renvoyer un objet ou un tableau représentant une ligne",
     "invalidSetter": "inlineEditSetValue doit renvoyer un objet ou un tableau représentant une ligne",
     "fileRead": "Impossible de lire le fichier",

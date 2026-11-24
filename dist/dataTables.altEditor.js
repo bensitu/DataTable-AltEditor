@@ -517,7 +517,7 @@
       return value;
     seen = seen || new Map();
     if (seen.has(value)) return seen.get(value);
-    const result = Array.isArray(value) ? [] : {};
+    const result = Array.isArray(value) ? new Array(value.length) : {};
     seen.set(value, result);
     Object.keys(value).forEach((key) => {
       Object.defineProperty(result, key, {
@@ -527,6 +527,83 @@
         configurable: true,
       });
     });
+    return result;
+  }
+
+  /** Compare stored row values, including sparse arrays and cyclic plain data. */
+  function sameRowValue(left, right, pairs = new Map()) {
+    if (Object.is(left, right)) return true;
+    if (left instanceof Date && right instanceof Date)
+      return Object.is(left.getTime(), right.getTime());
+    if (Array.isArray(left)) {
+      if (!Array.isArray(right) || left.length !== right.length) return false;
+    } else if (!isPlainObject(left) || !isPlainObject(right)) return false;
+    if (pairs.has(left)) return pairs.get(left) === right;
+    pairs.set(left, right);
+    const keys = Object.keys(left);
+    const equal =
+      keys.length === Object.keys(right).length &&
+      keys.every(
+        (key) =>
+          Object.prototype.hasOwnProperty.call(right, key) &&
+          sameRowValue(left[key], right[key], pairs)
+      );
+    pairs.delete(left);
+    return equal;
+  }
+
+  class RowConflictError extends Error {}
+
+  const absent = Symbol('absent');
+  const ownValue = (row, key) =>
+    Object.prototype.hasOwnProperty.call(row, key) ? row[key] : absent;
+
+  /** Apply only local changes to the current row; overlapping changes require reconciliation. */
+  function mergeRowChanges(
+    base,
+    edited,
+    current,
+    message,
+    visiting = new Set()
+  ) {
+    if (sameRowValue(base, edited) || sameRowValue(edited, current))
+      return current;
+    if (sameRowValue(base, current)) return edited;
+    const arrays =
+      visiting.size === 0 &&
+      Array.isArray(base) &&
+      Array.isArray(edited) &&
+      Array.isArray(current);
+    if (
+      visiting.has(base) ||
+      !(arrays
+        ? base.length === edited.length && base.length === current.length
+        : isPlainObject(base) && isPlainObject(edited) && isPlainObject(current))
+    )
+      throw new RowConflictError(message);
+    visiting.add(base);
+    const result = arrays ? new Array(current.length) : {};
+    for (const key of new Set([
+      ...Object.keys(current),
+      ...Object.keys(base),
+      ...Object.keys(edited),
+    ])) {
+      const value = mergeRowChanges(
+        ownValue(base, key),
+        ownValue(edited, key),
+        ownValue(current, key),
+        message,
+        visiting
+      );
+      if (value !== absent)
+        Object.defineProperty(result, key, {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+    }
+    visiting.delete(base);
     return result;
   }
 
@@ -687,7 +764,7 @@
         );
         const then = result != null ? result.then : null;
         if (typeof then === 'function') then.call(result, resolve, reject);
-      } else resolve(values);
+      } else resolve();
     } catch (failure) {
       if (settled && editor.debug)
         console.error('Persistence callback failed after completion:', failure);
@@ -714,6 +791,12 @@
     const row = response === undefined ? candidate : parsePersistedRow(response);
     if (!row || typeof row !== 'object') throw new Error(errorMessage);
     return row;
+  }
+
+  function acceptEditedRow(response, base, candidate, current, language) {
+    return response === undefined
+      ? mergeRowChanges(base, candidate, current, language.editConflict)
+      : acceptPersistedRow(response, candidate, language.invalidResponse);
   }
 
   const identifierAttributes = [
@@ -1190,6 +1273,8 @@
       editSelection: 'Exactly one row must be selected for editing.',
       deleteSelection: 'At least one row must be selected for deletion.',
       targetUnavailable: 'Target row is unavailable',
+      editConflict: 'The edited value has changed in the table.',
+      reconcile: 'Refresh the data before submitting again.',
       invalidResponse: 'Persistence must return a row object or array',
       invalidSetter: 'inlineEditSetValue must return a row object or array',
       unsupportedInlineValue: 'This value cannot be edited with this control',
@@ -1489,6 +1574,8 @@
       if (!rows) return false;
       this._editSnapshot = snapshotRow(rows[0]);
       rowData = rows[0].data();
+      this._editSnapshot.base = cloneRow(rowData);
+      this._editSnapshot.controls = new Map();
 
       return this._openFormDialog('edit', rowData);
     },
@@ -2093,6 +2180,35 @@
         );
         if (rowData === undefined && value == null) continue;
         this._setFieldValue(element, field, value, false);
+        if (rowData !== undefined && !element[0].disabled) {
+          const initial =
+            element[0].type === 'checkbox' ? element[0].checked : element.val();
+          this._editSnapshot.controls.set(name, initial);
+          if (
+            value != null &&
+            value !== '' &&
+            initial === '' &&
+            ['number', 'date', 'time', 'datetime-local'].includes(element[0].type)
+          ) {
+            const snapshot = this._editSnapshot;
+            element.one('input' + this.s.modalNamespace, () =>
+              snapshot.controls.delete(name)
+            );
+            const id = element[0].id + '-stored';
+            $('<span/>', {
+              id,
+              text:
+                this.language.error.unsupportedInlineValue +
+                ' (' +
+                String(value) +
+                ')',
+            }).insertAfter(element);
+            element.attr(
+              'aria-describedby',
+              [element.attr('aria-describedby'), id].filter(Boolean).join(' ')
+            );
+          }
+        }
         element.trigger('change');
       }
     },
@@ -2430,12 +2546,22 @@
       const payload = {
         action,
         mode: 'dialog',
-        row: snapshot && snapshot.originalData,
+        row: action === 'edit' && snapshot ? cloneRow(snapshot.base) : undefined,
         rows: snapshot && snapshot.rows,
       };
-      const fail = (error) => {
+      const fail = (error, persisted = false) => {
         if (active()) {
           editor._errorCallback(error);
+          if (persisted) {
+            payload.persisted = true;
+            editor._completed = true;
+            $(editor.modal_selector)
+              .find('[type="submit"]')
+              .prop('disabled', true);
+            editor._showErrorMessage(
+              error.message + ' ' + editor.language.error.reconcile
+            );
+          }
           emit(editor, 'error', Object.assign({}, payload, { error }));
         }
       };
@@ -2443,6 +2569,8 @@
         fail(new Error(this.language.error.targetUnavailable));
         return;
       }
+      const initialControls =
+        action === 'edit' ? new Map(snapshot.controls) : null;
       clearFieldErrors(this);
       const form = $(this.modal_selector).find('form');
       if (!active()) return;
@@ -2509,35 +2637,39 @@
             fields,
             editor,
             values,
-            snapshot && snapshot.originalData,
+            snapshot && snapshot.base,
             action,
             active
           );
           return Promise.resolve(validation).then((error) => {
             if (error) throw error;
             if (action !== 'delete' && active()) {
-              let converted = values;
+              const updates = [];
               fieldDefinitions.forEach((field) => {
-                if (
-                  !active() ||
-                  field.setValue === undefined ||
-                  !fieldNames.has(String(field.name))
-                )
-                  return;
+                if (!active() || !fieldNames.has(String(field.name))) return;
+                const name = String(field.name);
+                const controlValue = editor._getValueByPath(values, name);
                 try {
-                  converted = withValue(
-                    converted,
-                    field.name,
-                    transformField(
-                      field,
-                      'setValue',
-                      editor._getValueByPath(values, field.name),
-                      editor,
-                      action,
-                      snapshot && snapshot.originalData,
-                      values
-                    )
+                  let converted = transformField(
+                    field,
+                    'setValue',
+                    controlValue,
+                    editor,
+                    action,
+                    snapshot && snapshot.base,
+                    values
                   );
+                  if (
+                    initialControls &&
+                    initialControls.has(name) &&
+                    sameRowValue(initialControls.get(name), controlValue)
+                  ) {
+                    converted = cloneRow(
+                      editor._getValueByPath(snapshot.base, name)
+                    );
+                  }
+                  if (!Object.is(converted, controlValue))
+                    updates.push([name, converted]);
                 } catch (error) {
                   throw Object.assign(new Error(), {
                     fieldErrors: {
@@ -2548,7 +2680,7 @@
                   });
                 }
               });
-              return converted;
+              return withValues(values, updates);
             }
             return values;
           });
@@ -2561,25 +2693,51 @@
             return;
           }
           if (!active()) return;
-          if (action === 'edit' && !resolveRow(editor.api(), snapshot))
-            throw new Error(editor.language.error.targetUnavailable);
           if (
             action === 'delete' &&
             snapshot.targets.some((target) => !resolveRow(editor.api(), target))
           )
             throw new Error(editor.language.error.targetUnavailable);
-          emit(editor, 'submit', payload);
-          if (!active()) return;
+          if (action === 'edit') {
+            payload.changedFields = Array.from(fieldNames).filter(
+              (name) =>
+                !sameRowValue(
+                  editor._getValueByPath(snapshot.base, name),
+                  editor._getValueByPath(values, name)
+                )
+            );
+          }
           const candidate =
             action === 'edit'
               ? withValues(
-                  snapshot.originalData,
-                  Array.from(fieldNames, (name) => [
+                  snapshot.base,
+                  payload.changedFields.map((name) => [
                     name,
                     editor._getValueByPath(values, name),
                   ])
                 )
               : values;
+          if (action === 'edit') {
+            const row = resolveRow(editor.api(), snapshot);
+            if (!row) throw new Error(editor.language.error.targetUnavailable);
+            const merged = mergeRowChanges(
+              snapshot.base,
+              candidate,
+              row.data(),
+              editor.language.error.editConflict
+            );
+            // A full-form callback must also see changes already present at submission.
+            values = withValues(
+              values,
+              Array.from(fieldNames, (name) => [
+                name,
+                cloneRow(editor._getValueByPath(merged, name)),
+              ])
+            );
+            payload.values = values;
+          }
+          emit(editor, 'submit', payload);
+          if (!active()) return;
           const callback =
             editor[
               action === 'add'
@@ -2592,7 +2750,12 @@
             callback,
             editor,
             values,
-            action === 'edit' ? [snapshot.originalData] : [],
+            action === 'edit'
+              ? [
+                  cloneRow(snapshot.base),
+                  { changedFields: payload.changedFields.slice() },
+                ]
+              : [],
             (response) => {
               if (!active()) return;
               try {
@@ -2602,21 +2765,33 @@
                     resolveRow(api, target)
                   );
                   if (rows.some((row) => !row))
-                    throw new Error(editor.language.error.targetUnavailable);
+                    throw new RowConflictError(
+                      editor.language.error.targetUnavailable
+                    );
                   api.rows(rows.map((row) => row.index())).remove();
-                } else {
-                  const data = acceptPersistedRow(
-                    response === values ? undefined : response,
-                    candidate,
-                    editor.language.error.invalidResponse
+                } else if (action === 'add') {
+                  api.row.add(
+                    acceptPersistedRow(
+                      response,
+                      candidate,
+                      editor.language.error.invalidResponse
+                    )
                   );
-                  if (action === 'add') api.row.add(data);
-                  else {
-                    const row = resolveRow(api, snapshot);
-                    if (!row)
-                      throw new Error(editor.language.error.targetUnavailable);
-                    row.data(data);
-                  }
+                } else {
+                  const row = resolveRow(api, snapshot);
+                  if (!row)
+                    throw new RowConflictError(
+                      editor.language.error.targetUnavailable
+                    );
+                  row.data(
+                    acceptEditedRow(
+                      response === values ? undefined : response,
+                      snapshot.base,
+                      candidate,
+                      row.data(),
+                      editor.language.error
+                    )
+                  );
                 }
                 api.draw(false);
                 if (!active()) return;
@@ -2625,7 +2800,7 @@
                 emit(editor, 'success', payload);
                 if (active()) editor._completeSuccessfulSubmit();
               } catch (error) {
-                fail(error);
+                fail(error, !!callback && error instanceof RowConflictError);
               }
             },
             fail
@@ -3217,11 +3392,20 @@
         control.focus();
         return false;
       }
-      if (!resolveRow(this.api, session)) {
-        this.fail(
-          session,
-          new Error(this.editor.language.error.targetUnavailable)
+      try {
+        const row = resolveRow(this.api, session);
+        if (!row) throw new Error(this.editor.language.error.targetUnavailable);
+        session.dispatchRow = cloneRow(row.data());
+        session.candidate = cloneRow(
+          mergeRowChanges(
+            session.originalRow,
+            session.candidate,
+            session.dispatchRow,
+            this.editor.language.error.editConflict
+          )
         );
+      } catch (error) {
+        this.fail(session, error);
         return false;
       }
       control.disabled = true;
@@ -3235,17 +3419,21 @@
         callback,
         this.editor,
         session.candidate,
-        [session.originalRow, this.payload(session)],
+        [cloneRow(session.originalRow), this.payload(session)],
         (response) => {
           if (this.session !== session || this.editor._destroyed) return;
           try {
             const row = resolveRow(this.api, session);
             if (!row)
-              throw new Error(this.editor.language.error.targetUnavailable);
-            const candidate = acceptPersistedRow(
+              throw new RowConflictError(
+                this.editor.language.error.targetUnavailable
+              );
+            const candidate = acceptEditedRow(
               response,
+              session.dispatchRow,
               session.candidate,
-              this.editor.language.error.invalidResponse
+              row.data(),
+              this.editor.language.error
             );
             const rowIndex = row.index();
             this.release(session);
@@ -3265,7 +3453,17 @@
             else if (!this.session)
               this.focusCell(this.api.cell(rowIndex, session.columnIndex).node());
           } catch (error) {
-            if (this.session === session) this.fail(session, error);
+            if (
+              callback &&
+              error instanceof RowConflictError &&
+              this.session === session
+            ) {
+              this.editor._showErrorMessage(
+                error.message + ' ' + this.editor.language.error.reconcile
+              );
+              this.event('error', session, { error, persisted: true });
+              this.close(session, 'error');
+            } else if (this.session === session) this.fail(session, error);
             else {
               this.event('error', session, { error });
               this.event('close', session, { reason: 'error' });

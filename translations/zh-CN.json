@@ -27,6 +27,8 @@
     "editSelection": "请选择一行进行编辑。",
     "deleteSelection": "请至少选择一行进行删除。",
     "targetUnavailable": "目标行不可用",
+    "editConflict": "正在编辑的值已在表格中更改。",
+    "reconcile": "请先刷新数据，再决定是否重新提交。",
     "invalidResponse": "保存操作必须返回行对象或数组",
     "invalidSetter": "inlineEditSetValue 必须返回行对象或数组",
     "fileRead": "无法读取文件",

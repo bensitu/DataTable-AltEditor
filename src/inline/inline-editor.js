@@ -4,8 +4,14 @@ import { document } from '../core/dependencies.js';
 import { emit } from '../core/events.js';
 import { requireSynchronousResult } from '../core/synchronous-result.js';
 import { bindControlEvents } from './control-events.js';
-import { snapshotRow, resolveRow, cloneRow } from '../data/row-data.js';
-import { acceptPersistedRow, invokePersistence } from '../data/persistence.js';
+import {
+  snapshotRow,
+  resolveRow,
+  cloneRow,
+  mergeRowChanges,
+  RowConflictError,
+} from '../data/row-data.js';
+import { acceptEditedRow, invokePersistence } from '../data/persistence.js';
 import { withValue } from '../data/path.js';
 import { equalFieldValues } from '../data/field-values.js';
 import {
@@ -367,11 +373,20 @@ export class InlineEditor {
       control.focus();
       return false;
     }
-    if (!resolveRow(this.api, session)) {
-      this.fail(
-        session,
-        new Error(this.editor.language.error.targetUnavailable)
+    try {
+      const row = resolveRow(this.api, session);
+      if (!row) throw new Error(this.editor.language.error.targetUnavailable);
+      session.dispatchRow = cloneRow(row.data());
+      session.candidate = cloneRow(
+        mergeRowChanges(
+          session.originalRow,
+          session.candidate,
+          session.dispatchRow,
+          this.editor.language.error.editConflict
+        )
       );
+    } catch (error) {
+      this.fail(session, error);
       return false;
     }
     control.disabled = true;
@@ -385,17 +400,21 @@ export class InlineEditor {
       callback,
       this.editor,
       session.candidate,
-      [session.originalRow, this.payload(session)],
+      [cloneRow(session.originalRow), this.payload(session)],
       (response) => {
         if (this.session !== session || this.editor._destroyed) return;
         try {
           const row = resolveRow(this.api, session);
           if (!row)
-            throw new Error(this.editor.language.error.targetUnavailable);
-          const candidate = acceptPersistedRow(
+            throw new RowConflictError(
+              this.editor.language.error.targetUnavailable
+            );
+          const candidate = acceptEditedRow(
             response,
+            session.dispatchRow,
             session.candidate,
-            this.editor.language.error.invalidResponse
+            row.data(),
+            this.editor.language.error
           );
           const rowIndex = row.index();
           this.release(session);
@@ -415,7 +434,17 @@ export class InlineEditor {
           else if (!this.session)
             this.focusCell(this.api.cell(rowIndex, session.columnIndex).node());
         } catch (error) {
-          if (this.session === session) this.fail(session, error);
+          if (
+            callback &&
+            error instanceof RowConflictError &&
+            this.session === session
+          ) {
+            this.editor._showErrorMessage(
+              error.message + ' ' + this.editor.language.error.reconcile
+            );
+            this.event('error', session, { error, persisted: true });
+            this.close(session, 'error');
+          } else if (this.session === session) this.fail(session, error);
           else {
             this.event('error', session, { error });
             this.event('close', session, { reason: 'error' });
