@@ -29,6 +29,8 @@ Screenshots show the included examples; table and page styling belongs to the ex
 
 ## Async saves and validation
 
+Unchanged dialog fields retain their stored values. Dialog and inline saves preserve unrelated refreshed values on implicit success and report conflicts. Asynchronous field checks have a 30-second default deadline, configurable with `validationTimeout`.
+
 Use Promise-returning CRUD callbacks, structured `fieldErrors`, and `editorValidate` for synchronous or asynchronous field checks. Existing success/error callbacks remain supported. [Read the guide](docs/validation.md) or [try Example 21](https://bensitu.github.io/DataTable-AltEditor/example/21_async_validation/example21.html).
 
 ## Requirements

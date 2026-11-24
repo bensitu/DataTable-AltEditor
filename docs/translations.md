@@ -60,7 +60,7 @@ new DataTable('#table', {
 
 [Example 09](../example/09_translations/example9.html) includes both Italian JSON loading and a second table with partial inline language overrides and English defaults.
 
-Each supplied file contains the complete editor language configuration, including `inline.label`, `error.unsupportedInlineValue`, and `error.persistenceTimeout`.
+Each supplied file contains the complete editor language configuration, including `inline.label`, `error.unsupportedInlineValue`, `error.persistenceTimeout`, `error.validationTimeout`, `error.editConflict`, and `error.reconcile`.
 
 The files translate editor dialog labels, deletion confirmation, and applicable operation and uniqueness messages. DataTables search, pagination, and extension labels use DataTables language configuration, including `language.url`, independently. Applications supply toolbar button text, column titles, option labels, custom validation messages, and server error messages. Select2 and date pickers have their own localization settings.
 

@@ -80,7 +80,7 @@ const people = new DataTable('#people', {
             'The save failed. Correct the value or press Enter to retry.'
           )
         );
-      else success(rowData);
+      else success();
     }, 400);
   },
 });
@@ -100,7 +100,7 @@ $(people.table().node()).on(
   }
 );
 
-new DataTable('#cities', {
+const cities = new DataTable('#cities', {
   data: [
     ['Tokyo', 10],
     ['Osaka', 20],
@@ -111,3 +111,10 @@ new DataTable('#cities', {
   ],
   altEditor: { inlineEdit: true },
 });
+
+for (const [id, table] of [['edit-name', people], ['edit-city', cities]]) {
+  document.getElementById(id).addEventListener('click', () => {
+    const row = table.rows({ page: 'current' }).indexes()[0];
+    if (row !== undefined) table.altEditor().startInlineEdit({ row, column: 0 });
+  });
+}

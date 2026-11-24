@@ -20,11 +20,11 @@ altEditor: {
 }
 ```
 
-Return the complete saved row when the server changes its values. Resolving `undefined` has the same meaning as `success()`: add and inline editing accept the submitted candidate, dialog editing merges the submitted fields with the original row, and deletion removes its captured targets. Delete ignores the resolved value. A normal non-thenable return value does not settle persistence; callback-only code can return a request identifier without changing behavior.
+Return the complete saved row when the server changes its values. Resolving `undefined` has the same meaning as `success()`: add accepts the submitted candidate, editing merges local changes with the current row, and deletion removes its captured targets. Delete ignores the resolved value. A normal non-thenable return value does not settle persistence; callback-only code can return a request identifier without changing behavior.
 
 The first settlement wins, whether it comes from `success`, `error`, a returned thenable, or a synchronous throw. For example, calling `success(row)` and then returning a rejected Promise still accepts that first row, consumes the rejection, and produces no second update or event. Choose one persistence style per callback for clarity. A synchronous throw before settlement is a failure.
 
-The editor blocks repeated submissions while work is pending. Standard close actions and operation replacement remain disabled during validation and persistence. Set `persistenceTimeout` to restore editing if persistence stops responding. Later results are ignored after timeout, external dialog closure, or destruction. Missing edit or delete targets cannot redirect changes to another row. Configure transport timeouts and server concurrency handling in the application.
+The editor blocks repeated submissions while work is pending. Standard close actions and operation replacement remain disabled during validation and persistence. Asynchronous validators share a `validationTimeout` deadline (30 seconds by default). Expiry restores editing and ignores late results. Set transport timeouts for the underlying requests. Set `persistenceTimeout` separately to restore editing if persistence stops responding. Later results are ignored after timeout, external dialog closure, or destruction. Missing edit or delete targets cannot redirect changes to another row. Configure transport timeouts and server concurrency handling in the application.
 
 ## Structured errors
 

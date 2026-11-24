@@ -31,7 +31,7 @@ Example pages load the minified editor stylesheet. The GitHub Pages build also m
 - **Save records and upload raw files:** use Example 16 and its [local server instructions](../example/16_server_files/README.md).
 - **Customize dialog layouts and deletion summaries:** use Example 18 and the [dialog guide](dialogs.md).
 - **Use optional native dialogs without a UI framework:** use Example 19; keep a framework adapter when native dialogs are unavailable.
-- **Validate and save with async functions:** use Example 21 for synchronous and asynchronous validators, structured server errors, and correction and retry.
+- **Validate and save with async functions:** use Example 21 for synchronous and asynchronous validators, structured server errors, validation timeouts, and correction and retry.
 - **Define independent fields and value conversion:** use Example 22 and the [field guide](form-fields.md).
 - **Use PHP and MySQL with server-side processing:** use Example 23 and its [setup guide](../example/23_php_mysql/README.md).
 - **Observe lifecycle callbacks and events:** use Example 20 for event order, opening and submission cancellation, failed saves, retries, refresh, and editor destruction.
@@ -39,7 +39,7 @@ Example pages load the minified editor stylesheet. The GitHub Pages build also m
 
 ## Try the features
 
-For toolbar-based examples, select a row before choosing Edit or Delete. Add opens a new record form. Example 12 uses its own actions; Example 13 uses double-click cell editing.
+For toolbar-based examples, select a row before choosing Edit or Delete. Add opens a new record form. Example 12 uses its own actions; Example 13 supports double-click and named keyboard-accessible edit buttons.
 
 | Example                                                                                                                          | What to try                                                                                                                                                                                                                 |
 | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

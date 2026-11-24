@@ -4,7 +4,7 @@
 
 [Example 20](../example/20_lifecycle_events/example20.html) demonstrates the callbacks and event sequence with cancellation, failed saves, retries, inline editing, refresh, and destruction.
 
-AltEditor uses jQuery events on the DataTables table node. New event names have the `.dt` namespace, `event.dt` contains the table API, and the second handler argument is a payload containing `editor`.
+AltEditor uses jQuery events on the DataTables table node. New event names have the `.dt` namespace, `event.dt` contains the table API, and the second handler argument contains `editor` for instance events. Initialization failure has its own payload because the instance could not be constructed.
 
 ```js
 $(table.table().node()).on('alteditor-inline-success.dt', (event, detail) => {
@@ -22,11 +22,11 @@ $(table.table().node()).on('alteditor-inline-success.dt', (event, detail) => {
 | `alteditor-success.dt`    | The accepted result has been applied.                                                       |
 | `alteditor-error.dt`      | Validation, persistence, or target resolution failed.                                       |
 | `alteditor-close.dt`      | The dialog framework reports closure.                                                       |
-| `alteditor-destroy.dt`    | Editor resources have been released.                                                        |
+| `alteditor-destroy.dt`    | The instance has stopped; a transitioning Bootstrap shell is removed after hidden.          |
 
-Dialog payloads use `action` (add, edit, delete, or refresh) and `mode: 'dialog'`. Submission events include `values`; edit operations include the original `row`, and deletion includes `rows`. Error events include `error`. The destruction payload contains the editor. Refresh emits pre-submit, submit, and success; Ajax transport errors continue to use DataTables' Ajax error handling.
+Dialog payloads use `action` (add, edit, delete, or refresh) and `mode: 'dialog'`. For a dialog edit, submit, success and persistence-error events also expose `changedFields`. A target conflict or missing target after a confirmed edit reports `persisted: true`; refresh before retrying. Submission events include `values`; edit operations include the original `row`, and deletion includes `rows`. Error events include `error`. The destruction payload contains the editor. Refresh emits pre-submit, submit, and success; Ajax transport errors continue to use DataTables' Ajax error handling.
 
-`alteditor-error.dt` also reports unavailable dialog frameworks with `action: 'open'` and `mode: 'dialog'`, and translation loading or validation failures with `action: 'language'`. Missing frameworks prevent the dialog from opening and display a message. Translation failures keep the existing labels and produce a console warning. Invalid automatic editor configuration is logged before an editor is attached, so it does not emit an editor event.
+`alteditor-error.dt` also reports unavailable dialog frameworks with `action: 'open'` and `mode: 'dialog'`, and translation loading or validation failures with `action: 'language'`. Missing frameworks prevent the dialog from opening and display a message. Translation failures keep the existing labels and produce a console warning. Automatic initialization failures emit `alteditor-init-error.dt` on the table with `{ table, error }` and log the error. Subscribe on the table node before constructing DataTables, or use a delegated listener. The base table remains available for a read-only fallback.
 
 Native and custom field validation complete before pre-submit and submit events. Failed validation emits the existing error event without invoking persistence. Pending validation uses the same busy state and stale-result checks as persistence.
 

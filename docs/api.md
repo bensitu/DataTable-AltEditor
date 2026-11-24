@@ -8,15 +8,16 @@ Use `altEditor: true` for row dialogs or an options object to customize behavior
 
 Configuration precedence is: AltEditor defaults, `DataTable.defaults.altEditor`, root-level compatibility options, then the instance `altEditor` object. Explicit constructor options are applied last. Functions retain their references, arrays are shallow-copied and replaced, and unsafe object keys are rejected. Objects inside configuration arrays retain their references; treat them as read-only after initialization.
 
-| Option                | Default                                                                             | Behavior                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `fields`              | `null`                                                                              | Optional independent dialog fields with explicit read/write conversion. See [form fields](form-fields.md).     |
-| `dialog`              | `{ framework: 'auto', templates: { add: null, edit: null }, deleteDetails: false }` | [Dialog templates, presentation, and callbacks](dialogs.md). Configure inside `altEditor`.                     |
-| `closeModalOnSuccess` | `true`                                                                              | Close a successful dialog. When false, show success and disable further submission until another dialog opens. |
-| `encodeFiles`         | `true`                                                                              | Read files as data URLs; false passes the first selected File object.                                          |
-| `debug`               | `false`                                                                             | Log exceptions thrown by persistence callbacks after their first completion.                                   |
-| `persistenceTimeout`  | `0`                                                                                 | Maximum time in milliseconds to wait for the persistence callback. Zero disables the timeout.                  |
-| `inlineEdit`          | disabled                                                                            | Set true or configure enabled, submitOnBlur, selectText, tabNavigation, and persistUnchanged.                  |
+| Option                | Default                                                                             | Behavior                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `fields`              | `null`                                                                              | Optional independent dialog fields with explicit read/write conversion. See [form fields](form-fields.md).                   |
+| `dialog`              | `{ framework: 'auto', templates: { add: null, edit: null }, deleteDetails: false }` | [Dialog templates, presentation, and callbacks](dialogs.md). Configure inside `altEditor`.                                   |
+| `closeModalOnSuccess` | `true`                                                                              | Close a successful dialog. When false, show success and disable further submission until another dialog opens.               |
+| `encodeFiles`         | `true`                                                                              | Read files as data URLs; false passes the first selected File object.                                                        |
+| `debug`               | `false`                                                                             | Log exceptions thrown by persistence callbacks after their first completion.                                                 |
+| `validationTimeout`   | `30000`                                                                             | Deadline for asynchronous validators in milliseconds (1–2147483647). A timeout releases the input for correction or closure. |
+| `persistenceTimeout`  | `0`                                                                                 | Maximum time in milliseconds to wait for the persistence callback. Zero disables the timeout.                                |
+| `inlineEdit`          | disabled                                                                            | Set true or configure enabled, submitOnBlur, selectText, tabNavigation, and persistUnchanged.                                |
 
 The callbacks, `closeModalOnSuccess`, `encodeFiles`, and `debug` also work at the DataTable root level. Configure translations with `language.altEditor` or load a JSON translation using `language.altEditorUrl`. Missing translation keys use English defaults. Translation files are included under `translations/`; see the [supported languages and configuration guide](translations.md).
 
@@ -26,7 +27,7 @@ Invalid automatic editor configuration is logged to the console and leaves DataT
 
 ```js
 onAddRow(editor, rowData, success, error);
-onEditRow(editor, rowData, success, error, originalRowData);
+onEditRow(editor, rowData, success, error, originalRowData, meta);
 onDeleteRow(editor, rowData, success, error);
 onInlineEditRow(editor, rowData, success, error, originalRowData, meta);
 ```
@@ -39,17 +40,26 @@ Set `persistenceTimeout` inside `altEditor` to report an error when a callback d
 
 Call `success(persistedRow)` with a row object or array. Calling `success()` uses the submitted candidate; dialog editing preserves fields outside the form. JSON row strings are accepted. Delete ignores the response body. Call `error(errorValue)` to retain the form for correction and retry. Error content is rendered as text. Only the first callback, Promise, or synchronous exception settlement is accepted, and callbacks completed after destruction are ignored.
 
+For dialog edits, `meta.changedFields` lists changed form paths (strings, including numeric array indices). Unchanged controls retain their stored values and types. A stored date or number that its control cannot display is shown alongside the input. Editing that control and then clearing it submits an explicit empty value. Explicit write converters still run on submitted fields; their results are applied to new or edited controls. Use changed paths when constructing a PATCH request, and enforce version checks on the server. The sixth argument for inline edits retains the inline metadata contract.
+
+On implicit edit success, the editor merges local changes into the current row. Overlapping changes are rejected before persistence when visible at submission. If persistence has already succeeded and the target has changed incompatibly or disappeared, the error event includes `persisted: true`. Refresh before starting another edit. An explicit complete server response remains authoritative. For compatibility, returning the same dialog form object accepts the captured edits. Concurrent edits inside the same nested array require reconciliation.
+
 Dialog editing captures eligible fields before asynchronous collection and constructs its candidate before invoking persistence. Changing form controls or disabling them while the request is pending does not change the submitted candidate. Return `success(persistedRow)` explicitly for server-adjusted data.
 
-Assign this function to `onEditRow` in the DataTable configuration:
+For a table with writable top-level name and email fields, send only changed fields in the PATCH body:
 
 ```js
-function savePerson(editor, rowData, success, error, originalRowData) {
+function savePerson(editor, rowData, success, error, originalRowData, meta) {
+  const paths = meta.changedFields || [meta.dataSrc];
+  const patch = {};
+  for (const name of ['name', 'email']) {
+    if (paths.includes(name)) patch[name] = rowData[name];
+  }
   $.ajax({
     url: '/people/' + encodeURIComponent(originalRowData.id),
     method: 'PATCH',
     contentType: 'application/json',
-    data: JSON.stringify(rowData),
+    data: JSON.stringify(patch),
     success,
     error,
   });

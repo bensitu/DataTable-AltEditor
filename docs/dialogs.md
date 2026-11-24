@@ -78,6 +78,8 @@ For richer content, build a list using `document.createElement` and set row valu
 
 Selected identities are captured before opening callbacks. After those callbacks, the editor resolves the same records and reads their current values. If a target has disappeared, opening is rejected. A later table selection does not change deletion targets. Presentation callbacks must not mutate table data; changing their detached row copies does not update the records. Persistence still uses the existing [deletion callback](api.md#persistence-callbacks) and row identity checks.
 
+When destroying a table with an open Bootstrap dialog, call the normal `destroy()` method. The instance stops immediately. Bootstrap finishes its current transition and restores page scrolling before the shell is removed. Leave the shell attached until that transition finishes.
+
 ## Framework selection and browser compatibility
 
 | `dialog.framework` | Behavior                                                                             |

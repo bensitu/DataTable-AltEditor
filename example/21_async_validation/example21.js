@@ -43,7 +43,9 @@ const table = new DataTable('#example', {
       type: 'email',
       required: true,
       async editorValidate(value) {
-        await delay();
+        if (value === 'slow@example.com') {
+          await new Promise((resolve) => setTimeout(resolve, 3500));
+        } else await delay();
         if (value === 'taken@example.com')
           return 'This email address is already in use.';
       },
@@ -62,6 +64,8 @@ const table = new DataTable('#example', {
   },
   altEditor: {
     inlineEdit: true,
+    validationTimeout: 2000,
+    persistenceTimeout: 5000,
     onAddRow: saveContact,
     onEditRow: saveContact,
     onInlineEditRow: saveContact,
