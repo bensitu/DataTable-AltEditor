@@ -1,4 +1,4 @@
-/*! DataTables AltEditor v4.3.2
+/*! DataTables AltEditor v4.4.0
  * Copyright (c) 2016 Kingkode, KasperOlesen, luca-vercelli, zack-hable
  * Copyright (c) 2026 Ben Situ and contributors
  * MIT License */
@@ -3904,7 +3904,7 @@
         configurable: true,
       },
     });
-    AltEditor.version = '4.3.2';
+    AltEditor.version = '4.4.0';
     AltEditor.defaults = defaults$1;
     AltEditor.classes = { btn: 'btn' };
     return AltEditor;
