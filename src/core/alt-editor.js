@@ -206,10 +206,15 @@ export function createAltEditor(DataTable) {
         clearFieldErrors(this);
         this._cleanupPlugins();
         const modal = $(this.modal_selector);
-        if (this._adapter && modal.length) {
-          this._adapter.dispose(modal[0]);
-        }
-        modal.off(this.s.namespace).remove();
+        modal.off(this.s.namespace);
+        this._removeModalEvents(modal);
+        const disposal =
+          this._adapter && modal.length && this._adapter.dispose(modal[0]);
+        if (disposal) {
+          modal.on('submit', (event) => event.preventDefault());
+          modal.find(':input').prop('disabled', true);
+          disposal.then(() => modal.remove());
+        } else modal.remove();
         if (this._message) this._message.remove();
         this.api().off(this.s.namespace);
         delete this.api().table().node().altEditor;

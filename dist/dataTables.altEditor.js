@@ -1123,6 +1123,20 @@
     });
   }
 
+  const modalEvents = [
+    'show.bs.modal',
+    'shown.bs.modal',
+    'hide.bs.modal',
+    'hidden.bs.modal',
+  ];
+
+  function forwardModalEvent(nativeEvent) {
+    const event = $.Event(nativeEvent.type);
+    if (nativeEvent.defaultPrevented) event.preventDefault();
+    $(nativeEvent.currentTarget).trigger(event);
+    if (event.isDefaultPrevented()) nativeEvent.preventDefault();
+  }
+
   function available$2() {
     return (
       !!(
@@ -1133,6 +1147,27 @@
     );
   }
   function show$2(element) {
+    const modal = $(element);
+    // Bootstrap 5 emits native events when its jQuery bridge is unavailable.
+    if (
+      root.bootstrap &&
+      root.bootstrap.Modal &&
+      root.bootstrap.Modal.getOrCreateInstance &&
+      (root.jQuery !== $ ||
+        element.ownerDocument.body.hasAttribute('data-bs-no-jquery'))
+    ) {
+      modalEvents.forEach((name) =>
+        element.addEventListener(name, forwardModalEvent)
+      );
+    }
+    modal
+      .off('hide.bs.modal.altEditorAdapter hidden.bs.modal.altEditorAdapter')
+      .on('hide.bs.modal.altEditorAdapter', (event) => {
+        element._altEditorHideEvent = event;
+      })
+      .on('hidden.bs.modal.altEditorAdapter', () => {
+        element._altEditorHideEvent = null;
+      });
     if (!$(element).hasClass('show') && !$(element).hasClass('in')) {
       element._altEditorShowing = true;
       $(element)
@@ -1145,13 +1180,26 @@
           }
         });
     }
-    if (
-      root.bootstrap &&
-      root.bootstrap.Modal &&
-      root.bootstrap.Modal.getOrCreateInstance
-    )
-      root.bootstrap.Modal.getOrCreateInstance(element).show();
-    else $(element).modal('show');
+    let opening;
+    modal.one('show.bs.modal.altEditorAdapter', (event) => {
+      opening = event;
+    });
+    try {
+      if (
+        root.bootstrap &&
+        root.bootstrap.Modal &&
+        root.bootstrap.Modal.getOrCreateInstance
+      )
+        root.bootstrap.Modal.getOrCreateInstance(element).show();
+      else modal.modal('show');
+      if (opening && opening.isDefaultPrevented())
+        element._altEditorShowing = false;
+    } catch (error) {
+      element._altEditorShowing = false;
+      throw error;
+    } finally {
+      modal.off('show.bs.modal.altEditorAdapter');
+    }
   }
   function hide$2(element) {
     if (element._altEditorShowing) {
@@ -1166,30 +1214,43 @@
       root.bootstrap.Modal.getOrCreateInstance(element).hide();
     else $(element).modal('hide');
   }
+  function disposeInstance(element) {
+    modalEvents.forEach((name) =>
+      element.removeEventListener(name, forwardModalEvent)
+    );
+    const modal = $(element);
+    modal.off('.altEditorAdapter');
+    const instance =
+      root.bootstrap &&
+      root.bootstrap.Modal &&
+      root.bootstrap.Modal.getInstance
+        ? root.bootstrap.Modal.getInstance(element)
+        : modal.data('bs.modal');
+    if (instance && typeof instance.dispose === 'function') instance.dispose();
+    else modal.off('.bs.modal').removeData('bs.modal');
+  }
+
   function dispose$2(element) {
-    $(element).off('.altEditorAdapter');
-    element._altEditorShowing = false;
-    element._altEditorClosePending = false;
-    const animated = element.classList.contains('fade');
-    element.classList.remove('fade');
-    try {
-      if (element.classList.contains('show') || element.classList.contains('in'))
-        hide$2(element);
-      if (
-        root.bootstrap &&
-        root.bootstrap.Modal &&
-        root.bootstrap.Modal.getOrCreateInstance
-      ) {
-        const modal = root.bootstrap.Modal.getInstance(element);
-        if (modal) modal.dispose();
-      } else {
-        const modal = $(element).data('bs.modal');
-        if (modal && typeof modal.dispose === 'function') modal.dispose();
-        else $(element).off('.bs.modal').removeData('bs.modal');
-      }
-    } finally {
-      if (animated) element.classList.add('fade');
+    const hiding =
+      element._altEditorHideEvent &&
+      !element._altEditorHideEvent.isDefaultPrevented();
+    if (
+      !element._altEditorShowing &&
+      !hiding &&
+      !element.classList.contains('show') &&
+      !element.classList.contains('in')
+    ) {
+      disposeInstance(element);
+      return;
     }
+    // Bootstrap restores scrolling and releases the backdrop before emitting hidden.
+    return new Promise((resolve) => {
+      $(element).one('hidden.bs.modal.altEditorAdapter', () => {
+        disposeInstance(element);
+        resolve();
+      });
+      if (!hiding) hide$2(element);
+    });
   }
 
   var bootstrap = /*#__PURE__*/Object.freeze({
@@ -3804,10 +3865,15 @@
           clearFieldErrors(this);
           this._cleanupPlugins();
           const modal = $(this.modal_selector);
-          if (this._adapter && modal.length) {
-            this._adapter.dispose(modal[0]);
-          }
-          modal.off(this.s.namespace).remove();
+          modal.off(this.s.namespace);
+          this._removeModalEvents(modal);
+          const disposal =
+            this._adapter && modal.length && this._adapter.dispose(modal[0]);
+          if (disposal) {
+            modal.on('submit', (event) => event.preventDefault());
+            modal.find(':input').prop('disabled', true);
+            disposal.then(() => modal.remove());
+          } else modal.remove();
           if (this._message) this._message.remove();
           this.api().off(this.s.namespace);
           delete this.api().table().node().altEditor;
@@ -3860,6 +3926,16 @@
           api.altEditor(option || {});
         } catch (error) {
           console.error('AltEditor initialization failed', error);
+          const notification = $.Event('alteditor-init-error.dt');
+          notification.dt = api;
+          try {
+            $(api.table().node()).trigger(notification, [{ error, table: api }]);
+          } catch (listenerError) {
+            console.error(
+              'AltEditor initialization error handler failed',
+              listenerError
+            );
+          }
         }
       }
     });

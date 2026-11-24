@@ -44,6 +44,8 @@ test('keeps default labels and reports invalid or unavailable remote translation
 
 test('keeps the DataTable usable when automatic editor configuration is invalid', () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const failure = vi.fn();
+  $(document).one('alteditor-init-error.dt', failure);
   document.body.innerHTML = '<table id="table"></table>';
   const table = new DataTable('#table', {
     data: [[1]],
@@ -56,6 +58,10 @@ test('keeps the DataTable usable when automatic editor configuration is invalid'
     expect(table.altEditor()).toBeNull();
     expect(document.querySelector('.altEditor-modal')).toBeNull();
     expect(log).toHaveBeenCalledOnce();
+    expect(failure.mock.calls[0][1].table.table().node()).toBe(
+      table.table().node()
+    );
+    expect(failure.mock.calls[0][1].error).toBeInstanceOf(TypeError);
   } finally {
     table.destroy();
     log.mockRestore();

@@ -16,6 +16,16 @@ export function register(DataTable, AltEditor) {
         api.altEditor(option || {});
       } catch (error) {
         console.error('AltEditor initialization failed', error);
+        const notification = $.Event('alteditor-init-error.dt');
+        notification.dt = api;
+        try {
+          $(api.table().node()).trigger(notification, [{ error, table: api }]);
+        } catch (listenerError) {
+          console.error(
+            'AltEditor initialization error handler failed',
+            listenerError
+          );
+        }
       }
     }
   });

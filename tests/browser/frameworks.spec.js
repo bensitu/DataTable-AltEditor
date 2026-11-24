@@ -104,3 +104,59 @@ test('explicit Foundation dialogs work while Bootstrap is also loaded', async ({
   await expect(dialog).toBeHidden();
   await expect(page.locator('tbody')).toContainText('Carol');
 });
+
+for (const major of [4, 5, '5 native events']) {
+  for (const phase of ['opening', 'shown', 'closing']) {
+    test(`Bootstrap ${major} releases the page when destroyed while ${phase}`, async ({
+      page,
+    }) => {
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/tests/browser/table.html');
+      if (major === '5 native events') {
+        await page.evaluate(() =>
+          document.body.setAttribute('data-bs-no-jquery', '')
+        );
+      }
+      if (major === 4) {
+        await page.evaluate(() => {
+          delete window.bootstrap;
+          delete jQuery.fn.modal;
+        });
+        await page.addStyleTag({
+          url: '/node_modules/bootstrap4/dist/css/bootstrap.css',
+        });
+        await page.addScriptTag({
+          url: '/node_modules/bootstrap4/dist/js/bootstrap.bundle.js',
+        });
+      }
+      await page.evaluate(async (phase) => {
+        document.body.style.overflow = 'auto';
+        const modal = document.querySelector('.altEditor-modal');
+        const shown = new Promise((resolve) =>
+          jQuery(modal).one('shown.bs.modal', resolve)
+        );
+        table.altEditor().openAddDialog();
+        if (phase !== 'opening') await shown;
+        if (phase === 'closing')
+          modal.querySelector('.altEditor-close').click();
+        table.destroy();
+      }, phase);
+      await expect(
+        page.locator('.altEditor-modal, .modal-backdrop')
+      ).toHaveCount(0);
+      await expect(page.locator('body')).not.toHaveClass(/modal-open/);
+      await expect(page.locator('body')).toHaveCSS('overflow', 'auto');
+      await page.evaluate(() => {
+        const next = new DataTable('#table', {
+          data: [['Next']],
+          columns: [{ title: 'Name' }],
+          altEditor: true,
+        });
+        next.altEditor().openEditDialog(0);
+      });
+      await expect(page.locator('.altEditor-modal input')).toHaveValue('Next');
+      expect(errors).toEqual([]);
+    });
+  }
+}
