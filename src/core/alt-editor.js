@@ -191,6 +191,7 @@ export function createAltEditor(DataTable) {
         if (this._destroyed) return;
         this._destroyed = true;
         cancelPersistence(this);
+        if (this._cancelValidation) this._cancelValidation();
         if (this._inline) this._inline.destroy();
         this._dialogOpen = false;
         this._abortFileReads();

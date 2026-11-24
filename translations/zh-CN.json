@@ -29,6 +29,7 @@
     "targetUnavailable": "目标行不可用",
     "editConflict": "正在编辑的值已在表格中更改。",
     "reconcile": "请先刷新数据，再决定是否重新提交。",
+    "validationTimeout": "验证超时。请重试或关闭编辑器。",
     "invalidResponse": "保存操作必须返回行对象或数组",
     "invalidSetter": "inlineEditSetValue 必须返回行对象或数组",
     "fileRead": "无法读取文件",

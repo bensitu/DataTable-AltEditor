@@ -1,3 +1,4 @@
+import { root } from '../core/dependencies.js';
 import { cloneRow } from './row-data.js';
 import { normalizeError } from './errors.js';
 
@@ -72,5 +73,25 @@ export function validateFields(
       ? { message: messages.join('\n'), fieldErrors }
       : null;
   };
-  return asynchronous ? Promise.all(results).then(combine) : combine(results);
+  if (!asynchronous) return combine(results);
+  const validation = Promise.all(results).then(combine);
+  if (!active()) return validation;
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = root.setTimeout(
+      () =>
+        resolve(
+          Object.assign(new Error(editor.language.error.validationTimeout), {
+            name: 'TimeoutError',
+          })
+        ),
+      editor.c.validationTimeout
+    );
+    editor._cancelValidation = () => resolve(null);
+  });
+  const cancel = editor._cancelValidation;
+  return Promise.race([validation, deadline]).finally(() => {
+    root.clearTimeout(timer);
+    if (editor._cancelValidation === cancel) delete editor._cancelValidation;
+  });
 }

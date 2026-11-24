@@ -22,6 +22,7 @@ export function mergeOptions() {
  * @property {boolean} [closeModalOnSuccess=true] Close dialogs after successful persistence.
  * @property {boolean} [encodeFiles=true] Read uploaded files as data URLs.
  * @property {boolean} [debug=false] Enable diagnostic messages.
+ * @property {number} [validationTimeout=30000] Deadline for asynchronous field validation in milliseconds.
  * @property {number} [persistenceTimeout=0] Milliseconds to wait for a persistence callback.
  * @property {Object|boolean} [inlineEdit] Cell editing configuration.
  */
@@ -31,6 +32,7 @@ export const defaults = {
   encodeFiles: true,
   debug: false,
   persistenceTimeout: 0,
+  validationTimeout: 30000,
   dialog: {
     framework: 'auto',
     templates: { add: null, edit: null },
@@ -83,6 +85,14 @@ export function normalizeOptions(base, init, supplied) {
   )
     throw new TypeError(
       'Persistence timeout must be an integer between 0 and 2147483647'
+    );
+  if (
+    !Number.isInteger(options.validationTimeout) ||
+    options.validationTimeout < 1 ||
+    options.validationTimeout > 2147483647
+  )
+    throw new TypeError(
+      'Validation timeout must be an integer between 1 and 2147483647'
     );
   return options;
 }

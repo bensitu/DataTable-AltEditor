@@ -29,6 +29,7 @@
     "targetUnavailable": "대상 행을 사용할 수 없습니다",
     "editConflict": "편집 중인 값이 표에서 변경되었습니다.",
     "reconcile": "다시 제출하기 전에 데이터를 새로 고치세요.",
+    "validationTimeout": "검증 시간이 초과되었습니다. 다시 시도하거나 편집기를 닫으세요.",
     "invalidResponse": "저장 작업은 행 객체 또는 배열을 반환해야 합니다",
     "invalidSetter": "inlineEditSetValue는 행 객체 또는 배열을 반환해야 합니다",
     "fileRead": "파일을 읽지 못했습니다",

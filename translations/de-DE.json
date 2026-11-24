@@ -29,6 +29,7 @@
     "targetUnavailable": "Die Zielzeile ist nicht verfügbar",
     "editConflict": "Der bearbeitete Wert wurde in der Tabelle geändert.",
     "reconcile": "Aktualisieren Sie die Daten vor dem erneuten Senden.",
+    "validationTimeout": "Die Validierung hat zu lange gedauert. Versuchen Sie es erneut oder schließen Sie den Editor.",
     "invalidResponse": "Der Speichervorgang muss ein Zeilenobjekt oder Array zurückgeben",
     "invalidSetter": "inlineEditSetValue muss ein Zeilenobjekt oder Array zurückgeben",
     "fileRead": "Die Datei konnte nicht gelesen werden",

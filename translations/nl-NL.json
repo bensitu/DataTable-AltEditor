@@ -28,6 +28,7 @@
         "targetUnavailable": "De doelrij is niet beschikbaar",
         "editConflict": "De bewerkte waarde is in de tabel gewijzigd.",
         "reconcile": "Vernieuw de gegevens voordat u ze opnieuw verstuurt.",
+        "validationTimeout": "De validatie duurde te lang. Probeer het opnieuw of sluit de editor.",
         "invalidResponse": "De opslagbewerking moet een rijobject of array teruggeven",
         "invalidSetter": "inlineEditSetValue moet een rijobject of array teruggeven",
         "fileRead": "Het bestand kon niet worden gelezen",

@@ -256,6 +256,7 @@
    * @property {boolean} [closeModalOnSuccess=true] Close dialogs after successful persistence.
    * @property {boolean} [encodeFiles=true] Read uploaded files as data URLs.
    * @property {boolean} [debug=false] Enable diagnostic messages.
+   * @property {number} [validationTimeout=30000] Deadline for asynchronous field validation in milliseconds.
    * @property {number} [persistenceTimeout=0] Milliseconds to wait for a persistence callback.
    * @property {Object|boolean} [inlineEdit] Cell editing configuration.
    */
@@ -265,6 +266,7 @@
     encodeFiles: true,
     debug: false,
     persistenceTimeout: 0,
+    validationTimeout: 30000,
     dialog: {
       framework: 'auto',
       templates: { add: null, edit: null },
@@ -317,6 +319,14 @@
     )
       throw new TypeError(
         'Persistence timeout must be an integer between 0 and 2147483647'
+      );
+    if (
+      !Number.isInteger(options.validationTimeout) ||
+      options.validationTimeout < 1 ||
+      options.validationTimeout > 2147483647
+    )
+      throw new TypeError(
+        'Validation timeout must be an integer between 1 and 2147483647'
       );
     return options;
   }
@@ -1275,6 +1285,7 @@
       targetUnavailable: 'Target row is unavailable',
       editConflict: 'The edited value has changed in the table.',
       reconcile: 'Refresh the data before submitting again.',
+      validationTimeout: 'Validation timed out. Try again or close the editor.',
       invalidResponse: 'Persistence must return a row object or array',
       invalidSetter: 'inlineEditSetValue must return a row object or array',
       unsupportedInlineValue: 'This value cannot be edited with this control',
@@ -1484,6 +1495,7 @@
       this._dialogToken = {};
       this._abortFileReads();
       cancelPersistence(this);
+      if (this._cancelValidation) this._cancelValidation();
       clearFieldErrors(this);
       this._cleanupPlugins();
       this._removeModalEvents(this.modal_selector);
@@ -2500,7 +2512,27 @@
         ? { message: messages.join('\n'), fieldErrors }
         : null;
     };
-    return asynchronous ? Promise.all(results).then(combine) : combine(results);
+    if (!asynchronous) return combine(results);
+    const validation = Promise.all(results).then(combine);
+    if (!active()) return validation;
+    let timer;
+    const deadline = new Promise((resolve) => {
+      timer = root.setTimeout(
+        () =>
+          resolve(
+            Object.assign(new Error(editor.language.error.validationTimeout), {
+              name: 'TimeoutError',
+            })
+          ),
+        editor.c.validationTimeout
+      );
+      editor._cancelValidation = () => resolve(null);
+    });
+    const cancel = editor._cancelValidation;
+    return Promise.race([validation, deadline]).finally(() => {
+      root.clearTimeout(timer);
+      if (editor._cancelValidation === cancel) delete editor._cancelValidation;
+    });
   }
 
   /** @callback PersistenceCallback
@@ -2552,6 +2584,7 @@
       const fail = (error, persisted = false) => {
         if (active()) {
           editor._errorCallback(error);
+          if (error && error.name === 'TimeoutError') editor._focusFirstInput();
           if (persisted) {
             payload.persisted = true;
             editor._completed = true;
@@ -3756,6 +3789,7 @@
           if (this._destroyed) return;
           this._destroyed = true;
           cancelPersistence(this);
+          if (this._cancelValidation) this._cancelValidation();
           if (this._inline) this._inline.destroy();
           this._dialogOpen = false;
           this._abortFileReads();

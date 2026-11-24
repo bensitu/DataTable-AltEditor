@@ -192,6 +192,7 @@ export const methods = {
     this._dialogToken = {};
     this._abortFileReads();
     cancelPersistence(this);
+    if (this._cancelValidation) this._cancelValidation();
     clearFieldErrors(this);
     this._cleanupPlugins();
     this._removeModalEvents(this.modal_selector);

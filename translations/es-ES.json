@@ -29,6 +29,7 @@
     "targetUnavailable": "La fila de destino no está disponible",
     "editConflict": "El valor editado ha cambiado en la tabla.",
     "reconcile": "Actualice los datos antes de volver a enviarlos.",
+    "validationTimeout": "La validación ha agotado el tiempo de espera. Vuelva a intentarlo o cierre el editor.",
     "invalidResponse": "La operación de guardado debe devolver un objeto o un array de fila",
     "invalidSetter": "inlineEditSetValue debe devolver un objeto o un array de fila",
     "fileRead": "No se pudo leer el archivo",

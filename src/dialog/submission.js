@@ -69,6 +69,7 @@ export const methods = {
     const fail = (error, persisted = false) => {
       if (active()) {
         editor._errorCallback(error);
+        if (error && error.name === 'TimeoutError') editor._focusFirstInput();
         if (persisted) {
           payload.persisted = true;
           editor._completed = true;

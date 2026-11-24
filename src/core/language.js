@@ -21,6 +21,7 @@ const defaults = {
     targetUnavailable: 'Target row is unavailable',
     editConflict: 'The edited value has changed in the table.',
     reconcile: 'Refresh the data before submitting again.',
+    validationTimeout: 'Validation timed out. Try again or close the editor.',
     invalidResponse: 'Persistence must return a row object or array',
     invalidSetter: 'inlineEditSetValue must return a row object or array',
     unsupportedInlineValue: 'This value cannot be edited with this control',

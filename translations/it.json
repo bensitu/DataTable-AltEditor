@@ -29,6 +29,7 @@
         "targetUnavailable": "La riga di destinazione non è disponibile",
         "editConflict": "Il valore modificato è cambiato nella tabella.",
         "reconcile": "Aggiorna i dati prima di inviarli di nuovo.",
+        "validationTimeout": "Tempo di convalida scaduto. Riprova o chiudi l’editor.",
         "invalidResponse": "Il salvataggio deve restituire un oggetto o un array che rappresenti una riga",
         "invalidSetter": "inlineEditSetValue deve restituire un oggetto o un array che rappresenti una riga",
         "fileRead": "Impossibile leggere il file",

@@ -381,3 +381,85 @@ test.each(['remove', 'destroy'])(
     expect(editor.isInlineEditing()).toBe(false);
   }
 );
+
+test.each(['dialog', 'inline'])(
+  'times out pending %s validation, ignores late results and permits retry',
+  async (mode) => {
+    let complete;
+    const validate = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          })
+      )
+      .mockReturnValue(true);
+    const save = vi.fn((_editor, _row, accept) => accept());
+    const { editor, table } = create({
+      columns: [{ data: 'name', title: 'Name', editorValidate: validate }],
+      altEditor: { inlineEdit: true, validationTimeout: 75 },
+      onEditRow: save,
+    });
+    vi.useFakeTimers();
+    try {
+      let pending;
+      if (mode === 'dialog') {
+        editor.openEditDialog(0);
+        $(editor.modal_selector).find('[name=name]').val('Ann');
+        pending = editor._editRowData();
+      } else {
+        editor.startInlineEdit({ row: 0, column: 0 });
+        document.querySelector('.alteditor-inline-control').value = 'Ann';
+        editor.commitInlineEdit();
+      }
+      await vi.advanceTimersByTimeAsync(75);
+      await pending;
+      expect(document.body.textContent).toContain(
+        editor.language.error.validationTimeout
+      );
+      expect(save).not.toHaveBeenCalled();
+      complete(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(save).not.toHaveBeenCalled();
+      if (mode === 'dialog') {
+        expect(
+          $(editor.modal_selector).find('.altEditor-close').prop('disabled')
+        ).toBe(false);
+        await editor._editRowData();
+      } else editor.commitInlineEdit();
+      expect(save).toHaveBeenCalledOnce();
+      expect(table.row(0).data().name).toBe('Ann');
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
+
+test('destroying an editor releases its validation deadline without submitting', async () => {
+  const save = vi.fn();
+  const { editor } = create({
+    columns: [
+      {
+        data: 'name',
+        title: 'Name',
+        editorValidate: () => new Promise(() => {}),
+      },
+    ],
+    onEditRow: save,
+  });
+  editor.openEditDialog(0);
+  vi.useFakeTimers();
+  try {
+    const pending = editor._editRowData();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(editor._cancelValidation).toBeTypeOf('function');
+    editor.destroy();
+    await pending;
+    expect(editor._cancelValidation).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

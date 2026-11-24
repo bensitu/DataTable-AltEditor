@@ -29,6 +29,7 @@
     "targetUnavailable": "Hedef satır kullanılamıyor",
     "editConflict": "Düzenlenen değer tabloda değişti.",
     "reconcile": "Yeniden göndermeden önce verileri yenileyin.",
+    "validationTimeout": "Doğrulama zaman aşımına uğradı. Yeniden deneyin veya düzenleyiciyi kapatın.",
     "invalidResponse": "Kaydetme işlemi bir satır nesnesi veya dizisi döndürmelidir",
     "invalidSetter": "inlineEditSetValue bir satır nesnesi veya dizisi döndürmelidir",
     "fileRead": "Dosya okunamadı",

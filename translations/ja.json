@@ -29,6 +29,7 @@
     "targetUnavailable": "対象の行を利用できません",
     "editConflict": "編集中の値がテーブルで変更されました。",
     "reconcile": "再送信する前にデータを再読み込みしてください。",
+    "validationTimeout": "検証がタイムアウトしました。再試行するか、編集を閉じてください。",
     "invalidResponse": "保存処理は行のオブジェクトまたは配列を返す必要があります",
     "invalidSetter": "inlineEditSetValue は行のオブジェクトまたは配列を返す必要があります",
     "fileRead": "ファイルを読み取れませんでした",
