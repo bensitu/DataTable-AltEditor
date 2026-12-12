@@ -212,6 +212,41 @@ test('validates uniqueness, clears stale errors and accepts corrected input', ()
   expect(table.row(0).data().user.name).toBe('Ann');
 });
 
+test('restores the inline input when pre-submit cancels after a redraw', () => {
+  const save = vi.fn();
+  const { editor, table } = create({ onInlineEditRow: save });
+  table.one('alteditor-inline-pre-submit.dt', (event) => {
+    table.draw(false);
+    event.preventDefault();
+  });
+  editor.startInlineEdit({ row: 0, column: 0 });
+  input().value = 'Ann';
+  editor.commitInlineEdit();
+  expect(save).not.toHaveBeenCalled();
+  expect(input()?.value).toBe('Ann');
+  expect(input().disabled).toBe(false);
+  expect(editor.cancelInlineEdit()).toBe(true);
+  expect(table.cell(0, 0).node().textContent).toBe('Alice');
+});
+
+test('restores a failed inline edit when DataTables replaced the cell contents without drawing', () => {
+  let reject;
+  const { editor, table } = create({
+    onInlineEditRow: (_editor, _values, _success, error) => {
+      reject = error;
+    },
+  });
+  editor.startInlineEdit({ row: 0, column: 0 });
+  input().value = 'Ann';
+  editor.commitInlineEdit();
+  table.row(0).data({ id: 'a', user: { name: 'Updated' }, age: 33 });
+  reject('Try again');
+  expect(input()?.value).toBe('Ann');
+  expect(input().getAttribute('aria-invalid')).toBe('true');
+  editor.cancelInlineEdit();
+  expect(table.cell(0, 0).node().textContent).toBe('Updated');
+});
+
 test('reattaches a failed save after redraw and accepts a corrected server response', () => {
   let accept, reject;
   const { editor, table } = create({

@@ -1,8 +1,18 @@
 import { isPlainObject } from './objects.js';
 
+function rowIdentifier(row) {
+  const id = row.id();
+  // DataTables stringifies missing IDs. Require a matching DOM ID for ambiguous strings.
+  if (id === 'undefined' || id === 'null') {
+    const node = row.node();
+    if (!node || node.id !== id) return undefined;
+  }
+  return id;
+}
+
 export function snapshotRow(row) {
   return {
-    rowId: row.id(),
+    rowId: rowIdentifier(row),
     rowIndex: row.index(),
     rowNode: row.node(),
     originalData: row.data(),
@@ -11,26 +21,28 @@ export function snapshotRow(row) {
 
 export function resolveRow(api, snapshot) {
   if (!snapshot) return null;
-  if (snapshot.rowId !== undefined && snapshot.rowId !== '') {
+  const { rowId, originalData } = snapshot;
+  if (rowId !== undefined && rowId !== '') {
     try {
-      const byId = api.row('#' + snapshot.rowId);
-      if (byId.any()) return byId;
+      const byId = api.row('#' + rowId);
+      // row().data() can leave an old ID lookup pointing at the replacement record.
+      if (byId.any() && rowIdentifier(byId) === rowId) return byId;
     } catch (_error) {
       // A missing identifier can reach DataTables' CSS selector fallback.
     }
   }
+  const matchesOriginal = (row) =>
+    row.any() && row.data() === originalData && rowIdentifier(row) === rowId;
   if (
     snapshot.rowNode &&
     snapshot.rowNode.isConnected &&
     snapshot.rowNode.closest('table') === api.table().node()
   ) {
     const byNode = api.row(snapshot.rowNode);
-    if (byNode.any() && byNode.data() === snapshot.originalData) return byNode;
+    if (matchesOriginal(byNode)) return byNode;
   }
   const byIndex = api.row(snapshot.rowIndex);
-  return byIndex.any() && byIndex.data() === snapshot.originalData
-    ? byIndex
-    : null;
+  return matchesOriginal(byIndex) ? byIndex : null;
 }
 
 export function cloneRow(value, seen) {

@@ -18,6 +18,9 @@
     $ = jquery;
   }
 
+  // Disabled display columns can share a path with a writable control.
+  const fieldByControl = new WeakMap();
+
   function fieldControls(container) {
     return $(container).find('input, select, textarea');
   }
@@ -25,13 +28,13 @@
   function indexFieldControls(container) {
     const controls = new Map();
     fieldControls(container).each(function () {
-      const name = this.name || this.id;
-      if (!name) return;
-      const matching = controls.get(name);
+      const key = fieldByControl.get(this) || this.name || this.id;
+      if (!key) return;
+      const matching = controls.get(key);
       if (matching) matching.push(this);
-      else controls.set(name, [this]);
+      else controls.set(key, [this]);
     });
-    return controls;
+    return (field) => controls.get(field) || controls.get(String(field.name));
   }
 
   function fieldElement(container, name) {
@@ -132,7 +135,7 @@
     let first;
     editor._fieldErrors = new Map();
     feedback.fields.forEach(([name, message]) => {
-      const element = fieldElement(modal, name)[0];
+      const element = fieldElement(modal, name).filter(':enabled')[0];
       const target = editor._dialogOpen && feedbackControl(element, modal);
       if (!target) {
         messages.push(message);
@@ -401,7 +404,7 @@
   }
 
   function copyProperties(source) {
-    const result = {};
+    const result = Array.isArray(source) ? new Array(source.length) : {};
     Object.keys(source || {}).forEach((key) => {
       Object.defineProperty(result, key, {
         value: source[key],
@@ -437,12 +440,10 @@
   /** Copy each modified row branch once, preserving untouched values. */
   function withValues(source, updates) {
     if (!updates.length) return source;
-    const originals = new WeakMap();
+    const copies = new WeakSet();
     const copy = (original) => {
-      const result = Array.isArray(original)
-        ? original.slice()
-        : copyProperties(original);
-      originals.set(result, original);
+      const result = copyProperties(original);
+      copies.add(result);
       return result;
     };
     let result;
@@ -456,24 +457,17 @@
       let cursor = result;
       for (let index = 0; index < keys.length - 1; index++) {
         const key = keys[index];
-        const original = originals.get(cursor);
-        // Array slicing omits named properties, which can still be addressed by a path.
-        const branch =
-          Array.isArray(cursor) &&
-          original &&
-          !Object.prototype.hasOwnProperty.call(cursor, key)
-            ? original[key]
-            : cursor[key];
+        const branch = cursor[key];
         if (branch == null) {
           const created = /^\d+$/.test(keys[index + 1]) ? [] : {};
-          originals.set(created, undefined);
+          copies.add(created);
           cursor[key] = created;
         } else {
           if (!isContainer(branch))
             throw new TypeError(
               'Cannot write through a non-object field: ' + path
             );
-          if (!originals.has(branch)) cursor[key] = copy(branch);
+          if (!copies.has(branch)) cursor[key] = copy(branch);
         }
         cursor = cursor[key];
       }
@@ -482,9 +476,19 @@
     return result;
   }
 
+  function rowIdentifier(row) {
+    const id = row.id();
+    // DataTables stringifies missing IDs. Require a matching DOM ID for ambiguous strings.
+    if (id === 'undefined' || id === 'null') {
+      const node = row.node();
+      if (!node || node.id !== id) return undefined;
+    }
+    return id;
+  }
+
   function snapshotRow(row) {
     return {
-      rowId: row.id(),
+      rowId: rowIdentifier(row),
       rowIndex: row.index(),
       rowNode: row.node(),
       originalData: row.data(),
@@ -493,26 +497,28 @@
 
   function resolveRow(api, snapshot) {
     if (!snapshot) return null;
-    if (snapshot.rowId !== undefined && snapshot.rowId !== '') {
+    const { rowId, originalData } = snapshot;
+    if (rowId !== undefined && rowId !== '') {
       try {
-        const byId = api.row('#' + snapshot.rowId);
-        if (byId.any()) return byId;
+        const byId = api.row('#' + rowId);
+        // row().data() can leave an old ID lookup pointing at the replacement record.
+        if (byId.any() && rowIdentifier(byId) === rowId) return byId;
       } catch (_error) {
         // A missing identifier can reach DataTables' CSS selector fallback.
       }
     }
+    const matchesOriginal = (row) =>
+      row.any() && row.data() === originalData && rowIdentifier(row) === rowId;
     if (
       snapshot.rowNode &&
       snapshot.rowNode.isConnected &&
       snapshot.rowNode.closest('table') === api.table().node()
     ) {
       const byNode = api.row(snapshot.rowNode);
-      if (byNode.any() && byNode.data() === snapshot.originalData) return byNode;
+      if (matchesOriginal(byNode)) return byNode;
     }
     const byIndex = api.row(snapshot.rowIndex);
-    return byIndex.any() && byIndex.data() === snapshot.originalData
-      ? byIndex
-      : null;
+    return matchesOriginal(byIndex) ? byIndex : null;
   }
 
   function cloneRow(value, seen) {
@@ -636,17 +642,19 @@
     });
   }
 
+  function isDialogField(field) {
+    return (
+      field.editable !== false &&
+      field.type !== 'radio' &&
+      isFieldPath(field.name) &&
+      (field.type === 'hidden' || String(field.title || '').trim() !== '')
+    );
+  }
+
   function normalizeFields(fields, columns) {
     if (fields == null) {
       validateFieldNames(
-        columns.filter(
-          (field) =>
-            isFieldPath(field.name) &&
-            !field.disabled &&
-            field.type !== 'radio' &&
-            (field.type === 'hidden' ||
-              (field.editable !== false && String(field.title || '').trim()))
-        )
+        columns.filter((field) => !field.disabled && isDialogField(field))
       );
       return columns;
     }
@@ -1074,6 +1082,13 @@
     return modal;
   }
 
+  function wasCanceled(event) {
+    return (
+      event.isDefaultPrevented() ||
+      (event.originalEvent && event.originalEvent.defaultPrevented)
+    );
+  }
+
   /** Translate framework notifications into editor lifecycle operations. */
   function bindDialogEvents(editor, $modal) {
     const useNative = $modal.is('dialog');
@@ -1115,8 +1130,17 @@
       editor._handleDialogClosed()
     );
     $modal.on('hide.bs.modal' + editor.s.namespace, function (event) {
-      if (editor._submitting && !editor._destroyed) event.preventDefault();
-      else editor._closing = true;
+      if (editor._submitting && !editor._destroyed) {
+        event.preventDefault();
+        return;
+      }
+      editor._closing = true;
+      // A later Bootstrap listener can veto the close, in which case hidden never fires.
+      const token = editor._dialogToken;
+      Promise.resolve().then(() => {
+        if (editor._dialogToken === token && wasCanceled(event))
+          editor._closing = false;
+      });
     });
     $modal.on('closed.zf.reveal' + editor.s.namespace, function () {
       editor._handleDialogClosed();
@@ -1131,10 +1155,8 @@
   ];
 
   function forwardModalEvent(nativeEvent) {
-    const event = $.Event(nativeEvent.type);
-    if (nativeEvent.defaultPrevented) event.preventDefault();
-    $(nativeEvent.currentTarget).trigger(event);
-    if (event.isDefaultPrevented()) nativeEvent.preventDefault();
+    // Keep the original event so cancellation by a later native listener is observable.
+    $(nativeEvent.currentTarget).trigger($.Event(nativeEvent));
   }
 
   function available$2() {
@@ -1192,8 +1214,10 @@
       )
         root.bootstrap.Modal.getOrCreateInstance(element).show();
       else modal.modal('show');
-      if (opening && opening.isDefaultPrevented())
+      if (opening && wasCanceled(opening)) {
         element._altEditorShowing = false;
+        return false;
+      }
     } catch (error) {
       element._altEditorShowing = false;
       throw error;
@@ -1232,8 +1256,7 @@
 
   function dispose$2(element) {
     const hiding =
-      element._altEditorHideEvent &&
-      !element._altEditorHideEvent.isDefaultPrevented();
+      element._altEditorHideEvent && !wasCanceled(element._altEditorHideEvent);
     if (
       !element._altEditorShowing &&
       !hiding &&
@@ -1507,7 +1530,10 @@
         );
         this._dialogShown = true;
         try {
-          selected.api.show(element);
+          if (selected.api.show(element) === false) {
+            this._dialogShown = false;
+            return this._abortDialogOpening();
+          }
         } catch (error) {
           this._dialogShown = false;
           try {
@@ -1537,8 +1563,12 @@
       this._cleanupPlugins();
       if (this._adapter && this._dialogShown)
         this.internalCloseDialog(this.modal_selector);
-      this._showErrorMessage(error.message);
-      emit(this, 'error', { action: 'open', mode: 'dialog', error });
+      if (arguments.length) {
+        this._showErrorMessage(
+          normalizeError(error, this.language.error).message
+        );
+        emit(this, 'error', { action: 'open', mode: 'dialog', error });
+      }
       return false;
     },
     internalCloseDialog: function (selector) {
@@ -1673,7 +1703,7 @@
       const rows = this._resolveOpeningRows(targets, previousContext);
       if (!rows) return false;
       this._deleteSnapshot = {
-        rows: rows.map((row) => row.data()),
+        rows: rows.map((row) => cloneRow(row.data())),
         targets: rows.map((row) => snapshotRow(row)),
       };
 
@@ -1794,7 +1824,9 @@
           var files = $input.prop('files');
           var file = files && files[0];
           if (!file) return;
-          const field = fieldDefinitions.find((item) => String(item.name) === id);
+          const field =
+            fieldByControl.get(this) ||
+            fieldDefinitions.find((item) => String(item.name) === id);
           if (
             field &&
             field.maxFileSize !== undefined &&
@@ -2004,20 +2036,18 @@
     fieldDefinitions.forEach(function (field, index) {
       var fieldId = instanceId + '-field-' + index;
       var title = String(field.title || '').trim();
-      if (!isFieldPath(field.name) || field.type === 'radio') return;
 
       if (field.type === 'hidden') {
         var hidden = document.createElement('input');
         hidden.type = 'hidden';
         hidden.id = fieldId;
+        fieldByControl.set(hidden, field);
         setElementAttributes(hidden, field, ['name', 'disabled']);
         if (field.value !== undefined && field.value !== null)
           hidden.value = field.value;
         col.appendChild(hidden);
         return;
       }
-
-      if (!title || field.editable === false) return;
 
       var formGroup = document.createElement('div');
       formGroup.className =
@@ -2121,11 +2151,10 @@
         inputCol.appendChild(input);
       }
 
-      if (field.inline && inlineCount > 0) {
-        inputCol
-          .querySelector('input, select, textarea')
-          .setAttribute('aria-label', title);
-      }
+      const control = inputCol.querySelector('input, select, textarea');
+      fieldByControl.set(control, field);
+      if (field.inline && inlineCount > 0)
+        control.setAttribute('aria-label', title);
       col.appendChild(formGroup);
       inlineCount++;
     });
@@ -2173,8 +2202,8 @@
       action = buttonId === 'addRowBtn' ? 'add' : 'edit'
     ) {
       clearFieldErrors(this);
-      this._dialogFieldDefinitions = fieldDefinitions;
-      const fields = renderFields(fieldDefinitions, this._instanceId);
+      this._dialogFieldDefinitions = fieldDefinitions.filter(isDialogField);
+      const fields = renderFields(this._dialogFieldDefinitions, this._instanceId);
       const body = applyTemplate(
         this.c.dialog.templates[action],
         fields,
@@ -2210,7 +2239,7 @@
           ) === false
         )
           return false;
-        this._populateDialogFields(fieldDefinitions, rowData);
+        this._populateDialogFields(this._dialogFieldDefinitions, rowData);
         this._finishDialogOpening(action);
       } catch (error) {
         return this._abortDialogOpening(error);
@@ -2218,12 +2247,11 @@
     },
     _populateDialogFields: function (fieldDefinitions, rowData) {
       const modal = $(this.modal_selector)[0];
-      const controlsByName = indexFieldControls(modal);
+      const controlsFor = indexFieldControls(modal);
       for (const field of fieldDefinitions) {
         if (this._destroyed) return;
-        if (!isFieldPath(field.name) || field.editable === false) continue;
         const name = String(field.name);
-        const indexed = controlsByName.get(name);
+        const indexed = controlsFor(field);
         const controls =
           indexed &&
           indexed.some(
@@ -2293,12 +2321,12 @@
       if (!Array.isArray(fieldDefinitions)) return;
       var that = this;
       var selector = this.modal_selector;
-      const controlsByName = indexFieldControls(selector);
+      const controlsFor = indexFieldControls(selector);
 
       fieldDefinitions.forEach(function (field) {
         if (typeof field.name !== 'string' && typeof field.name !== 'number')
           return;
-        var $element = $(controlsByName.get(String(field.name)));
+        var $element = $(controlsFor(field));
         if (!$element.length) return;
 
         if (field.type === 'select' && field.optionsSortByLabel) {
@@ -2640,7 +2668,7 @@
         action,
         mode: 'dialog',
         row: action === 'edit' && snapshot ? cloneRow(snapshot.base) : undefined,
-        rows: snapshot && snapshot.rows,
+        rows: snapshot && cloneRow(snapshot.rows),
       };
       const fail = (error, persisted = false) => {
         if (active()) {
@@ -2671,44 +2699,41 @@
       const fieldDefinitions =
         action === 'delete' ? [] : editor._dialogFieldDefinitions;
       const fieldNames = new Set();
+      let submittedFields = [];
       let validators = [];
       let collection;
       try {
         this._setDialogSubmitting(true);
         if (action === 'delete')
-          collection = Promise.resolve(snapshot.rows.slice());
+          collection = Promise.resolve(payload.rows.slice());
         else {
           const nativeErrors = Object.create(null);
           editor._validateFormData(form, nativeErrors);
           if (!active()) return;
           if (Object.keys(nativeErrors).length)
             throw Object.assign(new Error(), { fieldErrors: nativeErrors });
-          const controlsByName = new Map();
+          const submitted = new Map();
           const controls = fieldControls(form);
           controls.each(function () {
-            const name = this.name || this.id;
-            if (name && !controlsByName.has(name)) controlsByName.set(name, this);
             if (
               !this.disabled &&
               this.name &&
               (this.type !== 'radio' || this.checked) &&
               (this.type !== 'file' || this.files.length)
-            )
+            ) {
               fieldNames.add(this.name);
+              submitted.set(fieldByControl.get(this) || this.name, this);
+            }
           });
-          validators = fieldDefinitions.filter((field) => {
-            if (
-              typeof field.editorValidate !== 'function' ||
-              field.readonly ||
-              field.visible === false ||
-              field.editable === false ||
-              !fieldNames.has(String(field.name))
-            )
-              return false;
-            const control = controlsByName.get(String(field.name));
+          const controlFor = (field) =>
+            submitted.get(field) || submitted.get(String(field.name));
+          submittedFields = fieldDefinitions.filter(controlFor);
+          validators = submittedFields.filter((field) => {
+            const control = controlFor(field);
             return (
-              control &&
-              !control.disabled &&
+              typeof field.editorValidate === 'function' &&
+              !field.readonly &&
+              field.visible !== false &&
               !control.readOnly &&
               control.type !== 'hidden'
             );
@@ -2739,8 +2764,8 @@
             if (error) throw error;
             if (action !== 'delete' && active()) {
               const updates = [];
-              fieldDefinitions.forEach((field) => {
-                if (!active() || !fieldNames.has(String(field.name))) return;
+              submittedFields.forEach((field) => {
+                if (!active()) return;
                 const name = String(field.name);
                 const controlValue = editor._getValueByPath(values, name);
                 try {
@@ -2916,9 +2941,11 @@
       if (element.getAttribute('data-unique') !== 'true') return;
       this._clearUniqueError(element);
       if (element.validity && element.validity.customError) return;
-      const field = (this._dialogFieldDefinitions || []).find(
-        (item) => String(item.name) === element.name
-      );
+      const field =
+        fieldByControl.get(element) ||
+        (this._dialogFieldDefinitions || []).find(
+          (item) => String(item.name) === element.name
+        );
       if (!field) return;
       const api = this.api();
       const row =
@@ -3347,22 +3374,34 @@
       session.detaching = false;
     }
 
-    fail(session, error) {
-      if (this.session !== session || this.editor._destroyed) return;
+    resume(session) {
+      const row = resolveRow(this.api, session);
+      if (!row) return false;
       session.state = 'editing';
       session.control.disabled = false;
       session.control.removeAttribute('aria-busy');
-      const row = resolveRow(this.api, session);
-      if (!row) {
-        this.event('error', session, { error });
-        this.close(session, 'target-unavailable');
-        return;
-      }
       const node = this.api.cell(row.index(), session.columnIndex).node();
+      // row().data() can replace the cell contents without a preDraw event.
+      if (
+        !node ||
+        session.displayNode !== node ||
+        !node.contains(session.control)
+      )
+        this.detach(session);
       if (!session.displayNode && node && this.body.contains(node))
         this.attach(session, node);
       if (session.displayNode)
         session.displayNode.classList.remove('alteditor-inline-submitting');
+      return true;
+    }
+
+    fail(session, error) {
+      if (this.session !== session || this.editor._destroyed) return;
+      if (!this.resume(session)) {
+        this.event('error', session, { error });
+        this.close(session, 'target-unavailable');
+        return;
+      }
       const feedback = normalizeError(error, this.editor.language.error);
       const local = feedback.fields
         .filter(([name]) => name === String(session.dataSrc))
@@ -3480,10 +3519,8 @@
       const accepted = this.event('pre-submit', session);
       if (this.session !== session || this.editor._destroyed) return false;
       if (!accepted) {
-        session.state = 'editing';
-        control.disabled = false;
-        control.removeAttribute('aria-busy');
-        control.focus();
+        if (this.resume(session)) control.focus();
+        else this.close(session, 'target-unavailable');
         return false;
       }
       try {

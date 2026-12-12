@@ -301,6 +301,79 @@ test.each(['dialog', 'inline'])(
   }
 );
 
+test.each(['dialog', 'inline', 'delete'])(
+  'rejects a late %s result if the row index now belongs to another ID',
+  async (mode) => {
+    let finish;
+    const save = (_editor, _values, accept) => {
+      finish = accept;
+    };
+    const { editor, table } = create({ onEditRow: save, onDeleteRow: save });
+    const failure = vi.fn();
+    table.on('alteditor-error.dt alteditor-inline-error.dt', failure);
+    if (mode === 'delete') {
+      editor.openDeleteDialog(0);
+      await editor._deleteRow();
+    } else if (mode === 'dialog') {
+      editor.openEditDialog(0);
+      await editor._editRowData();
+    } else {
+      editor.startInlineEdit({ row: 0, column: 0 });
+      document.querySelector('.alteditor-inline-control').value = 'Edited';
+      editor.commitInlineEdit();
+    }
+    table.row(0).data({ id: 'new', name: 'Replacement' }).draw(false);
+    finish({ id: 'a', name: 'Late reply' });
+    expect(table.rows().count()).toBe(2);
+    expect(table.row(0).data()).toEqual({ id: 'new', name: 'Replacement' });
+    expect(failure.mock.calls[0][1]).toMatchObject({ persisted: true });
+  }
+);
+
+test('distinguishes a missing ID from a literal ID after reloading rows', async () => {
+  const { editor, table } = create({
+    data: [{ name: 'No ID' }, { id: 'undefined', name: 'Literal ID' }],
+  });
+  editor.openEditDialog(0);
+  expect($(editor.modal_selector).find('[name=name]').val()).toBe('No ID');
+  editor.openEditDialog(1);
+  $(editor.modal_selector).find('[name=name]').val('Edited');
+  table
+    .clear()
+    .rows.add([{ id: 'undefined', name: 'Literal ID' }])
+    .draw();
+  await editor._editRowData();
+  expect(table.row(0).data().name).toBe('Edited');
+});
+
+test('does not send a delete after an in-place ID change', async () => {
+  const remove = vi.fn();
+  const { editor, table } = create({ onDeleteRow: remove });
+  editor.openDeleteDialog([0, 1]);
+  table.row(1).data().id = 'replacement';
+  await editor._deleteRow();
+  expect(remove).not.toHaveBeenCalled();
+  expect(table.rows().count()).toBe(2);
+});
+
+test('isolates the captured delete rows from failed requests and retries', async () => {
+  const attempts = [];
+  const { editor, table } = create({
+    data: [{ id: 'a', name: 'Alice', profile: { version: 1 } }],
+    onDeleteRow(_editor, rows, _accept, reject) {
+      attempts.push(rows[0].profile.version);
+      rows[0].profile.version = 99;
+      reject('Retry');
+    },
+  });
+  editor.openDeleteDialog(0);
+  table.row(0).data().profile.version = 2;
+  await editor._deleteRow();
+  await editor._deleteRow();
+  expect(attempts).toEqual([1, 1]);
+  expect(table.row(0).data().profile.version).toBe(2);
+});
+
 test('an edit sees a refreshed untouched field before dispatch and rejects an in-place conflict', async () => {
   const save = vi.fn((_editor, _values, accept) => accept());
   const { editor, table } = create({

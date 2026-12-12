@@ -18,7 +18,7 @@ import { showFieldErrors, clearFieldErrors } from './field-feedback.js';
 import { withValues } from '../data/path.js';
 import { transformField } from '../data/form-fields.js';
 import { normalizeError } from '../data/errors.js';
-import { fieldControls } from './field-elements.js';
+import { fieldByControl, fieldControls } from './field-elements.js';
 
 /** @callback PersistenceCallback
  * @param {Object} editor AltEditor instance.
@@ -64,7 +64,7 @@ export const methods = {
       action,
       mode: 'dialog',
       row: action === 'edit' && snapshot ? cloneRow(snapshot.base) : undefined,
-      rows: snapshot && snapshot.rows,
+      rows: snapshot && cloneRow(snapshot.rows),
     };
     const fail = (error, persisted = false) => {
       if (active()) {
@@ -95,44 +95,41 @@ export const methods = {
     const fieldDefinitions =
       action === 'delete' ? [] : editor._dialogFieldDefinitions;
     const fieldNames = new Set();
+    let submittedFields = [];
     let validators = [];
     let collection;
     try {
       this._setDialogSubmitting(true);
       if (action === 'delete')
-        collection = Promise.resolve(snapshot.rows.slice());
+        collection = Promise.resolve(payload.rows.slice());
       else {
         const nativeErrors = Object.create(null);
         editor._validateFormData(form, nativeErrors);
         if (!active()) return;
         if (Object.keys(nativeErrors).length)
           throw Object.assign(new Error(), { fieldErrors: nativeErrors });
-        const controlsByName = new Map();
+        const submitted = new Map();
         const controls = fieldControls(form);
         controls.each(function () {
-          const name = this.name || this.id;
-          if (name && !controlsByName.has(name)) controlsByName.set(name, this);
           if (
             !this.disabled &&
             this.name &&
             (this.type !== 'radio' || this.checked) &&
             (this.type !== 'file' || this.files.length)
-          )
+          ) {
             fieldNames.add(this.name);
+            submitted.set(fieldByControl.get(this) || this.name, this);
+          }
         });
-        validators = fieldDefinitions.filter((field) => {
-          if (
-            typeof field.editorValidate !== 'function' ||
-            field.readonly ||
-            field.visible === false ||
-            field.editable === false ||
-            !fieldNames.has(String(field.name))
-          )
-            return false;
-          const control = controlsByName.get(String(field.name));
+        const controlFor = (field) =>
+          submitted.get(field) || submitted.get(String(field.name));
+        submittedFields = fieldDefinitions.filter(controlFor);
+        validators = submittedFields.filter((field) => {
+          const control = controlFor(field);
           return (
-            control &&
-            !control.disabled &&
+            typeof field.editorValidate === 'function' &&
+            !field.readonly &&
+            field.visible !== false &&
             !control.readOnly &&
             control.type !== 'hidden'
           );
@@ -163,8 +160,8 @@ export const methods = {
           if (error) throw error;
           if (action !== 'delete' && active()) {
             const updates = [];
-            fieldDefinitions.forEach((field) => {
-              if (!active() || !fieldNames.has(String(field.name))) return;
+            submittedFields.forEach((field) => {
+              if (!active()) return;
               const name = String(field.name);
               const controlValue = editor._getValueByPath(values, name);
               try {

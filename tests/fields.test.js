@@ -201,6 +201,55 @@ test('retains column-based configuration and applies explicit conversions', asyn
   expect(table.row(0).data().profile).toEqual({ score: 5, active: true });
 });
 
+test('excludes hidden and duplicate display columns from edits and conversions', async () => {
+  const ignored = vi.fn(() => 'unexpected');
+  const save = vi.fn((_editor, _values, success) => success());
+  const { editor, table, form } = create(undefined, {
+    columns: [
+      { data: 'id', type: 'hidden', editable: false },
+      { data: 'name', title: 'Name' },
+      { data: 'name', title: 'Display', editable: false, setValue: ignored },
+    ],
+    onEditRow: save,
+  });
+  editor.openEditDialog(0);
+  form().find('[name=name]').val('Ann');
+  await editor._editRowData();
+  expect(save.mock.calls[0][1]).toEqual({ name: 'Ann' });
+  expect(ignored).not.toHaveBeenCalled();
+  expect(table.row(0).data()).toMatchObject({ id: 'a', name: 'Ann' });
+});
+
+test('keeps a disabled duplicate independent of the writable field and its validator', async () => {
+  const validate = vi.fn(() => 'Choose another name');
+  const ignored = vi.fn(() => 'Ignored');
+  const save = vi.fn((_editor, _values, success) => success());
+  const { editor, form } = create(undefined, {
+    columns: [
+      {
+        data: 'name',
+        title: 'Preview',
+        disabled: true,
+        getValue: (name) => name.toUpperCase(),
+        setValue: ignored,
+      },
+      { data: 'name', title: 'Name', editorValidate: validate },
+    ],
+    onEditRow: save,
+  });
+  editor.openEditDialog(0);
+  const writable = form().find('input:enabled');
+  writable.val('Ann');
+  await editor._editRowData();
+  expect(save).not.toHaveBeenCalled();
+  expect(writable.attr('aria-invalid')).toBe('true');
+  expect(form().find('input:disabled').val()).toBe('ALICE');
+  validate.mockReturnValue(true);
+  await editor._editRowData();
+  expect(ignored).not.toHaveBeenCalled();
+  expect(save.mock.calls[0][1]).toEqual({ name: 'Ann' });
+});
+
 test('rejects overlapping column-derived form paths while allowing display-only duplicates', () => {
   for (const names of [
     ['name', 'name'],

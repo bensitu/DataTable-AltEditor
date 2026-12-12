@@ -22,17 +22,19 @@ function validateFieldNames(fields) {
   });
 }
 
+export function isDialogField(field) {
+  return (
+    field.editable !== false &&
+    field.type !== 'radio' &&
+    isFieldPath(field.name) &&
+    (field.type === 'hidden' || String(field.title || '').trim() !== '')
+  );
+}
+
 export function normalizeFields(fields, columns) {
   if (fields == null) {
     validateFieldNames(
-      columns.filter(
-        (field) =>
-          isFieldPath(field.name) &&
-          !field.disabled &&
-          field.type !== 'radio' &&
-          (field.type === 'hidden' ||
-            (field.editable !== false && String(field.title || '').trim()))
-      )
+      columns.filter((field) => !field.disabled && isDialogField(field))
     );
     return columns;
   }

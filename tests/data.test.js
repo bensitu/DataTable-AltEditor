@@ -92,6 +92,20 @@ test('updates nested objects and numeric array sources immutably', () => {
   }
 });
 
+test('keeps named metadata and sparse slots when editing array rows', () => {
+  const row = ['Alice', , 42];
+  row.DT_RowId = 'record-7';
+  row.details = { version: 1, label: 'First' };
+  const result = withValues(row, [
+    [0, 'Ann'],
+    ['details.version', 2],
+  ]);
+  expect(result.DT_RowId).toBe('record-7');
+  expect(1 in result).toBe(false);
+  expect(result.details).toEqual({ version: 2, label: 'First' });
+  expect(row.details.version).toBe(1);
+});
+
 test('combines nested updates while preserving untouched row branches', () => {
   const attachment = new File(['note'], 'note.txt');
   const original = {

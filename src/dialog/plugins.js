@@ -14,12 +14,12 @@ export const methods = {
     if (!Array.isArray(fieldDefinitions)) return;
     var that = this;
     var selector = this.modal_selector;
-    const controlsByName = indexFieldControls(selector);
+    const controlsFor = indexFieldControls(selector);
 
     fieldDefinitions.forEach(function (field) {
       if (typeof field.name !== 'string' && typeof field.name !== 'number')
         return;
-      var $element = $(controlsByName.get(String(field.name)));
+      var $element = $(controlsFor(field));
       if (!$element.length) return;
 
       if (field.type === 'select' && field.optionsSortByLabel) {

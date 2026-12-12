@@ -2,6 +2,7 @@ import { $ } from '../core/dependencies.js';
 import { equalFieldValues } from '../data/field-values.js';
 import { transformField } from '../data/form-fields.js';
 import { normalizeError } from '../data/errors.js';
+import { fieldByControl } from './field-elements.js';
 
 export const methods = {
   _clearUniqueError: function (element) {
@@ -15,9 +16,11 @@ export const methods = {
     if (element.getAttribute('data-unique') !== 'true') return;
     this._clearUniqueError(element);
     if (element.validity && element.validity.customError) return;
-    const field = (this._dialogFieldDefinitions || []).find(
-      (item) => String(item.name) === element.name
-    );
+    const field =
+      fieldByControl.get(element) ||
+      (this._dialogFieldDefinitions || []).find(
+        (item) => String(item.name) === element.name
+      );
     if (!field) return;
     const api = this.api();
     const row =

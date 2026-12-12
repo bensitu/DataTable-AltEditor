@@ -1,4 +1,6 @@
 import { $, root as window } from '../../core/dependencies.js';
+import { wasCanceled } from './events.js';
+
 const modalEvents = [
   'show.bs.modal',
   'shown.bs.modal',
@@ -7,10 +9,8 @@ const modalEvents = [
 ];
 
 function forwardModalEvent(nativeEvent) {
-  const event = $.Event(nativeEvent.type);
-  if (nativeEvent.defaultPrevented) event.preventDefault();
-  $(nativeEvent.currentTarget).trigger(event);
-  if (event.isDefaultPrevented()) nativeEvent.preventDefault();
+  // Keep the original event so cancellation by a later native listener is observable.
+  $(nativeEvent.currentTarget).trigger($.Event(nativeEvent));
 }
 
 export function available() {
@@ -68,8 +68,10 @@ export function show(element) {
     )
       window.bootstrap.Modal.getOrCreateInstance(element).show();
     else modal.modal('show');
-    if (opening && opening.isDefaultPrevented())
+    if (opening && wasCanceled(opening)) {
       element._altEditorShowing = false;
+      return false;
+    }
   } catch (error) {
     element._altEditorShowing = false;
     throw error;
@@ -108,8 +110,7 @@ function disposeInstance(element) {
 
 export function dispose(element) {
   const hiding =
-    element._altEditorHideEvent &&
-    !element._altEditorHideEvent.isDefaultPrevented();
+    element._altEditorHideEvent && !wasCanceled(element._altEditorHideEvent);
   if (
     !element._altEditorShowing &&
     !hiding &&

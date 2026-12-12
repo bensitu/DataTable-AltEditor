@@ -1,11 +1,10 @@
 import { clearFieldErrors } from './field-feedback.js';
 import { $ } from '../core/dependencies.js';
 import { fieldElement, indexFieldControls } from './field-elements.js';
-import { isFieldPath } from '../data/path.js';
 import { applyTemplate } from './template.js';
 import { renderFields } from './field-renderer.js';
 import { renderDialog } from './dialog-view.js';
-import { transformField } from '../data/form-fields.js';
+import { isDialogField, transformField } from '../data/form-fields.js';
 
 export const methods = {
   createDialog: function (
@@ -18,8 +17,8 @@ export const methods = {
     action = buttonId === 'addRowBtn' ? 'add' : 'edit'
   ) {
     clearFieldErrors(this);
-    this._dialogFieldDefinitions = fieldDefinitions;
-    const fields = renderFields(fieldDefinitions, this._instanceId);
+    this._dialogFieldDefinitions = fieldDefinitions.filter(isDialogField);
+    const fields = renderFields(this._dialogFieldDefinitions, this._instanceId);
     const body = applyTemplate(
       this.c.dialog.templates[action],
       fields,
@@ -55,7 +54,7 @@ export const methods = {
         ) === false
       )
         return false;
-      this._populateDialogFields(fieldDefinitions, rowData);
+      this._populateDialogFields(this._dialogFieldDefinitions, rowData);
       this._finishDialogOpening(action);
     } catch (error) {
       return this._abortDialogOpening(error);
@@ -63,12 +62,11 @@ export const methods = {
   },
   _populateDialogFields: function (fieldDefinitions, rowData) {
     const modal = $(this.modal_selector)[0];
-    const controlsByName = indexFieldControls(modal);
+    const controlsFor = indexFieldControls(modal);
     for (const field of fieldDefinitions) {
       if (this._destroyed) return;
-      if (!isFieldPath(field.name) || field.editable === false) continue;
       const name = String(field.name);
-      const indexed = controlsByName.get(name);
+      const indexed = controlsFor(field);
       const controls =
         indexed &&
         indexed.some(

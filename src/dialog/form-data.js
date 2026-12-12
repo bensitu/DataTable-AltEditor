@@ -1,5 +1,5 @@
 import { $, root as window } from '../core/dependencies.js';
-import { fieldControls } from './field-elements.js';
+import { fieldByControl, fieldControls } from './field-elements.js';
 
 export const methods = {
   _collectFormData: function ($form, controls = fieldControls($form)) {
@@ -24,7 +24,9 @@ export const methods = {
         var files = $input.prop('files');
         var file = files && files[0];
         if (!file) return;
-        const field = fieldDefinitions.find((item) => String(item.name) === id);
+        const field =
+          fieldByControl.get(this) ||
+          fieldDefinitions.find((item) => String(item.name) === id);
         if (
           field &&
           field.maxFileSize !== undefined &&

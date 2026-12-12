@@ -13,6 +13,7 @@ import { requireSynchronousResult } from '../core/synchronous-result.js';
 import { $, document } from '../core/dependencies.js';
 import { snapshotRow, cloneRow } from '../data/row-data.js';
 import { cancelPersistence } from '../data/persistence.js';
+import { normalizeError } from '../data/errors.js';
 export const methods = {
   _prepareDialog: function () {
     if (
@@ -143,7 +144,10 @@ export const methods = {
       );
       this._dialogShown = true;
       try {
-        selected.api.show(element);
+        if (selected.api.show(element) === false) {
+          this._dialogShown = false;
+          return this._abortDialogOpening();
+        }
       } catch (error) {
         this._dialogShown = false;
         try {
@@ -173,8 +177,12 @@ export const methods = {
     this._cleanupPlugins();
     if (this._adapter && this._dialogShown)
       this.internalCloseDialog(this.modal_selector);
-    this._showErrorMessage(error.message);
-    emit(this, 'error', { action: 'open', mode: 'dialog', error });
+    if (arguments.length) {
+      this._showErrorMessage(
+        normalizeError(error, this.language.error).message
+      );
+      emit(this, 'error', { action: 'open', mode: 'dialog', error });
+    }
     return false;
   },
   internalCloseDialog: function (selector) {
@@ -309,7 +317,7 @@ export const methods = {
     const rows = this._resolveOpeningRows(targets, previousContext);
     if (!rows) return false;
     this._deleteSnapshot = {
-      rows: rows.map((row) => row.data()),
+      rows: rows.map((row) => cloneRow(row.data())),
       targets: rows.map((row) => snapshotRow(row)),
     };
 

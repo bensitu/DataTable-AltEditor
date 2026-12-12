@@ -1,7 +1,7 @@
 import { document } from '../core/dependencies.js';
 import { createSelectOption } from '../controls/select-control.js';
 import { normalizeSelectOptions } from '../data/field-values.js';
-import { isFieldPath } from '../data/path.js';
+import { fieldByControl } from './field-elements.js';
 
 /** Build detached field controls without opening a dialog or initializing plugins. */
 export function renderFields(fieldDefinitions, instanceId) {
@@ -21,20 +21,18 @@ export function renderFields(fieldDefinitions, instanceId) {
   fieldDefinitions.forEach(function (field, index) {
     var fieldId = instanceId + '-field-' + index;
     var title = String(field.title || '').trim();
-    if (!isFieldPath(field.name) || field.type === 'radio') return;
 
     if (field.type === 'hidden') {
       var hidden = document.createElement('input');
       hidden.type = 'hidden';
       hidden.id = fieldId;
+      fieldByControl.set(hidden, field);
       setElementAttributes(hidden, field, ['name', 'disabled']);
       if (field.value !== undefined && field.value !== null)
         hidden.value = field.value;
       col.appendChild(hidden);
       return;
     }
-
-    if (!title || field.editable === false) return;
 
     var formGroup = document.createElement('div');
     formGroup.className =
@@ -138,11 +136,10 @@ export function renderFields(fieldDefinitions, instanceId) {
       inputCol.appendChild(input);
     }
 
-    if (field.inline && inlineCount > 0) {
-      inputCol
-        .querySelector('input, select, textarea')
-        .setAttribute('aria-label', title);
-    }
+    const control = inputCol.querySelector('input, select, textarea');
+    fieldByControl.set(control, field);
+    if (field.inline && inlineCount > 0)
+      control.setAttribute('aria-label', title);
     col.appendChild(formGroup);
     inlineCount++;
   });

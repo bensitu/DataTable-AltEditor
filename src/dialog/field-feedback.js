@@ -54,7 +54,7 @@ export function showFieldErrors(editor, error) {
   let first;
   editor._fieldErrors = new Map();
   feedback.fields.forEach(([name, message]) => {
-    const element = fieldElement(modal, name)[0];
+    const element = fieldElement(modal, name).filter(':enabled')[0];
     const target = editor._dialogOpen && feedbackControl(element, modal);
     if (!target) {
       messages.push(message);

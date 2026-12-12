@@ -105,6 +105,45 @@ test('explicit Foundation dialogs work while Bootstrap is also loaded', async ({
   await expect(page.locator('tbody')).toContainText('Carol');
 });
 
+for (const mode of ['jQuery', 'native']) {
+  test(`Bootstrap cancellations via ${mode} events allow another action`, async ({
+    page,
+  }) => {
+    await page.goto('/tests/browser/table.html');
+    const modal = page.locator('.altEditor-modal');
+    const result = await page.evaluate((mode) => {
+      const editor = table.altEditor();
+      const cancel = (event) => event.preventDefault();
+      if (mode === 'native') {
+        document.body.setAttribute('data-bs-no-jquery', '');
+        document.addEventListener('show.bs.modal', cancel, { once: true });
+        document.addEventListener('hide.bs.modal', cancel, { once: true });
+      } else {
+        jQuery(document)
+          .one('show.bs.modal', cancel)
+          .one('hide.bs.modal', cancel);
+      }
+      let opened = 0;
+      table.on('alteditor-open.dt', () => opened++);
+      return { canceled: editor.openAddDialog() === false, opened };
+    }, mode);
+    expect(result).toEqual({ canceled: true, opened: 0 });
+    await page.evaluate(async () => {
+      const shown = new Promise((resolve) =>
+        jQuery('.altEditor-modal').one('shown.bs.modal', resolve)
+      );
+      table.altEditor().openEditDialog(0);
+      await shown;
+    });
+    await modal.locator('.altEditor-close').click();
+    await expect(modal).toBeVisible();
+    await modal.locator('[name=name]').fill('Ann');
+    await modal.locator('[type=submit]').click();
+    await expect(page.locator('tbody')).toContainText('Ann');
+    await expect(modal).toBeHidden();
+  });
+}
+
 for (const major of [4, 5, '5 native events']) {
   for (const phase of ['opening', 'shown', 'closing']) {
     test(`Bootstrap ${major} releases the page when destroyed while ${phase}`, async ({

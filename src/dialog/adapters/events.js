@@ -1,3 +1,10 @@
+export function wasCanceled(event) {
+  return (
+    event.isDefaultPrevented() ||
+    (event.originalEvent && event.originalEvent.defaultPrevented)
+  );
+}
+
 /** Translate framework notifications into editor lifecycle operations. */
 export function bindDialogEvents(editor, $modal) {
   const useNative = $modal.is('dialog');
@@ -39,8 +46,17 @@ export function bindDialogEvents(editor, $modal) {
     editor._handleDialogClosed()
   );
   $modal.on('hide.bs.modal' + editor.s.namespace, function (event) {
-    if (editor._submitting && !editor._destroyed) event.preventDefault();
-    else editor._closing = true;
+    if (editor._submitting && !editor._destroyed) {
+      event.preventDefault();
+      return;
+    }
+    editor._closing = true;
+    // A later Bootstrap listener can veto the close, in which case hidden never fires.
+    const token = editor._dialogToken;
+    Promise.resolve().then(() => {
+      if (editor._dialogToken === token && wasCanceled(event))
+        editor._closing = false;
+    });
   });
   $modal.on('closed.zf.reveal' + editor.s.namespace, function () {
     editor._handleDialogClosed();

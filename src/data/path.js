@@ -29,7 +29,7 @@ export function isFieldPath(path) {
 }
 
 export function copyProperties(source) {
-  const result = {};
+  const result = Array.isArray(source) ? new Array(source.length) : {};
   Object.keys(source || {}).forEach((key) => {
     Object.defineProperty(result, key, {
       value: source[key],
@@ -65,12 +65,10 @@ export function withValue(source, path, value) {
 /** Copy each modified row branch once, preserving untouched values. */
 export function withValues(source, updates) {
   if (!updates.length) return source;
-  const originals = new WeakMap();
+  const copies = new WeakSet();
   const copy = (original) => {
-    const result = Array.isArray(original)
-      ? original.slice()
-      : copyProperties(original);
-    originals.set(result, original);
+    const result = copyProperties(original);
+    copies.add(result);
     return result;
   };
   let result;
@@ -84,24 +82,17 @@ export function withValues(source, updates) {
     let cursor = result;
     for (let index = 0; index < keys.length - 1; index++) {
       const key = keys[index];
-      const original = originals.get(cursor);
-      // Array slicing omits named properties, which can still be addressed by a path.
-      const branch =
-        Array.isArray(cursor) &&
-        original &&
-        !Object.prototype.hasOwnProperty.call(cursor, key)
-          ? original[key]
-          : cursor[key];
+      const branch = cursor[key];
       if (branch == null) {
         const created = /^\d+$/.test(keys[index + 1]) ? [] : {};
-        originals.set(created, undefined);
+        copies.add(created);
         cursor[key] = created;
       } else {
         if (!isContainer(branch))
           throw new TypeError(
             'Cannot write through a non-object field: ' + path
           );
-        if (!originals.has(branch)) cursor[key] = copy(branch);
+        if (!copies.has(branch)) cursor[key] = copy(branch);
       }
       cursor = cursor[key];
     }

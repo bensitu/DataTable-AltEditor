@@ -234,22 +234,34 @@ export class InlineEditor {
     session.detaching = false;
   }
 
-  fail(session, error) {
-    if (this.session !== session || this.editor._destroyed) return;
+  resume(session) {
+    const row = resolveRow(this.api, session);
+    if (!row) return false;
     session.state = 'editing';
     session.control.disabled = false;
     session.control.removeAttribute('aria-busy');
-    const row = resolveRow(this.api, session);
-    if (!row) {
-      this.event('error', session, { error });
-      this.close(session, 'target-unavailable');
-      return;
-    }
     const node = this.api.cell(row.index(), session.columnIndex).node();
+    // row().data() can replace the cell contents without a preDraw event.
+    if (
+      !node ||
+      session.displayNode !== node ||
+      !node.contains(session.control)
+    )
+      this.detach(session);
     if (!session.displayNode && node && this.body.contains(node))
       this.attach(session, node);
     if (session.displayNode)
       session.displayNode.classList.remove('alteditor-inline-submitting');
+    return true;
+  }
+
+  fail(session, error) {
+    if (this.session !== session || this.editor._destroyed) return;
+    if (!this.resume(session)) {
+      this.event('error', session, { error });
+      this.close(session, 'target-unavailable');
+      return;
+    }
     const feedback = normalizeError(error, this.editor.language.error);
     const local = feedback.fields
       .filter(([name]) => name === String(session.dataSrc))
@@ -367,10 +379,8 @@ export class InlineEditor {
     const accepted = this.event('pre-submit', session);
     if (this.session !== session || this.editor._destroyed) return false;
     if (!accepted) {
-      session.state = 'editing';
-      control.disabled = false;
-      control.removeAttribute('aria-busy');
-      control.focus();
+      if (this.resume(session)) control.focus();
+      else this.close(session, 'target-unavailable');
       return false;
     }
     try {
