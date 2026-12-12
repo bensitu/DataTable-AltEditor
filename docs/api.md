@@ -34,7 +34,7 @@ onInlineEditRow(editor, rowData, success, error, originalRowData, meta);
 
 The first argument is always the AltEditor instance; `editor.api()` returns its DataTables API. Existing `editor.s.dt` access remains available for compatibility.
 
-Dialog add/edit callbacks receive enabled form values after any explicit `setValue` conversions; disabled controls are omitted. Delete receives an array of the captured rows. Inline editing receives a complete candidate row and a snapshot of the original row. Inline editing uses `onEditRow` if `onInlineEditRow` is absent. If no applicable callback is supplied, the update succeeds locally.
+Dialog add/edit callbacks receive enabled form values after any explicit `setValue` conversions. Disabled controls are omitted. Delete receives a fresh copy of the captured rows on each attempt. Plain objects, arrays, and dates are copied. Treat other objects such as files as read-only. Inline editing receives a complete candidate row and a snapshot of the original row. Inline editing uses `onEditRow` if `onInlineEditRow` is absent. If no applicable callback is supplied, the update succeeds locally.
 
 Set `persistenceTimeout` inside `altEditor` to report an error when a callback does not settle before the deadline. The editor retains the input and ignores that operation's late results. Configure your transport timeout separately. An editor timeout cannot cancel a server write, so check the saved state before retrying. Returning a Promise or thenable settles persistence through its resolution or rejection. Resolving `undefined` is equivalent to `success()`. Normal non-thenable return values are ignored.
 
@@ -66,7 +66,7 @@ function savePerson(editor, rowData, success, error, originalRowData, meta) {
 }
 ```
 
-The target is captured when editing starts and does not change if table selection changes. Configure DataTables `rowId` with a unique, stable identifier when data can reload during editing or persistence. Without it, replacing row objects through Ajax or `clear().rows.add()` can make the original target unidentifiable, even if the new row has similar values. Such results are rejected instead of being applied to another row. Tables on the same page should use distinct row ID prefixes when their identifiers overlap.
+The target is captured when editing starts and does not change if table selection changes. Configure DataTables `rowId` with a unique, stable identifier when data can reload during editing or persistence. The editor checks the current ID before dispatch and again before applying a result. Changing a record's ID while an edit or deletion is pending makes the original target unavailable. Without a stable ID, replacing row objects through Ajax or `clear().rows.add()` can also make the target unidentifiable. Tables on the same page should use distinct row ID prefixes when their identifiers overlap.
 
 ## Public methods
 

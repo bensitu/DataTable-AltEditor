@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Starting with 4.0.0, version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): incompatible public API changes increment the major version, compatible features increment the minor version, and compatible fixes increment the patch version.
 
-## 4.4.0 - Unreleased
+## 4.4.0 - 2026-12-13
 
 ### Added
 
@@ -21,6 +21,12 @@ Starting with 4.0.0, version numbers follow [Semantic Versioning](https://semver
 - Dialog and inline edits merge local changes with refreshed rows on implicit success. Conflicting edits keep the current row and report an error. After a confirmed save, refresh before retrying.
 - A stalled asynchronous validator releases editing controls when the deadline expires. Late completions cannot start a save.
 - Destroying a table during a Bootstrap modal transition lets Bootstrap restore page scrolling and remove its backdrop before disposal.
+- Pending edits and deletions recheck the target's current row ID. Reusing a row index for a different record can no longer redirect a delayed save or deletion.
+- Delete callbacks receive independent copies of the captured rows on every attempt. Failed requests cannot modify the table or the next retry through shared plain objects.
+- Dialogs exclude hidden fields marked `editable: false`. A disabled column sharing a path with an editable field no longer overrides its conversion or bypasses validation.
+- Updating an array row preserves its named properties, including `DT_RowId`.
+- Inline editors restore the input after a canceled submission or failed save when DataTables has redrawn the table or replaced the cell contents.
+- Canceling a Bootstrap show or hide event leaves the editor available for the next action.
 
 ### Changed
 
