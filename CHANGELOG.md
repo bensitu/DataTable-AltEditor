@@ -32,6 +32,7 @@ Starting with 4.0.0, version numbers follow [Semantic Versioning](https://semver
 
 - The inline editing, asynchronous validation, and file upload examples now cover keyboard entry, timeout recovery, and file size limits.
 - The release workflow tests the packaged UMD entry in browser, AMD, and CommonJS modes.
+- Updated Playwright to 1.66.0, Rollup to 4.70.2, `@rollup/plugin-terser` to 1.1.0, ESLint to 10.17.0, and Prettier to 3.10.2.
 
 ## 4.3.1 - 2026-11-21
 
