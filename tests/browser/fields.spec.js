@@ -136,15 +136,20 @@ test('editing a name preserves the stored date and number; an edited date can be
   else await expect(modal).toContainText('2024-03-02T12:30:00Z');
   await modal.locator('[name=name]').fill('New');
   await modal.locator('[type=submit]').click();
+  await expect(modal).toBeHidden();
   expect(await page.evaluate(() => window.submitted)).toEqual({
     name: 'New',
     date: '2024-03-02T12:30:00Z',
     count: 5,
   });
   await page.evaluate(() => table.altEditor().openEditDialog(0));
-  await modal.locator('[name=date]').fill('2024-03-03');
-  await modal.locator('[name=date]').fill('');
+  await date.fill('2024-03-03');
+  await expect(date).toHaveValue('2024-03-03');
+  await date.fill('');
+  await expect(date).toHaveValue('');
   await modal.locator('[type=submit]').click();
+  await expect(modal).toBeHidden();
+  expect(await page.evaluate(() => window.submitted.date)).toBe('');
   expect(await page.evaluate(() => table.row(0).data())).toEqual({
     id: 'r',
     name: 'New',

@@ -18,6 +18,7 @@ Starting with 4.0.0, version numbers follow [Semantic Versioning](https://semver
 ### Fixed
 
 - Editing a different dialog field preserves the original type and value of untouched controls, including dates a native input cannot display.
+- WebKit users can save a dialog after clearing an optional `date`, `time`, or `datetime-local` field, even when the browser retains a stale validation error.
 - Dialog and inline edits merge local changes with refreshed rows on implicit success. Conflicting edits keep the current row and report an error. After a confirmed save, refresh before retrying.
 - A stalled asynchronous validator releases editing controls when the deadline expires. Late completions cannot start a save.
 - Destroying a table during a Bootstrap modal transition lets Bootstrap restore page scrolling and remove its backdrop before disposal.

@@ -87,7 +87,18 @@ export const methods = {
       if ($input.attr('data-unique') === 'true') {
         that._validateUniqueField(this);
       }
-      if (typeof this.checkValidity === 'function' && !this.checkValidity()) {
+      if (typeof this.checkValidity !== 'function') return;
+      // WebKit can retain :invalid after clearing a date or time. Refresh only
+      // when the live validity state has no native or application error.
+      if (
+        this.value === '' &&
+        !this.required &&
+        ['date', 'time', 'datetime-local'].includes(this.type) &&
+        this.validity.valid &&
+        this.matches(':invalid')
+      )
+        this.setCustomValidity('');
+      if (!this.checkValidity()) {
         const message =
           this.validationMessage || that.language.error.validation;
         errors.push(message);
